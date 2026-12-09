@@ -1,0 +1,10 @@
+{
+  "$schema": "https://raw.githubusercontent.com/gotgenes/pi-packages/main/packages/pi-permission-system/schemas/permissions.schema.json",
+  "permission": {
+    "mcp": {
+      "t3-code:t3_thread_send": "allow",
+      "t3-code:t3_queue": "allow",
+      "t3-code:t3_pending_request": "allow"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+# Site-local workspace (NEVER commit hostnames, company projects, or mission logs)
+/workspace/
+/.tmp/
+
+# Local Pi overrides
+.pi/extensions/pi-permission-system/config.local.json
+*.local.json
+*.local.md
+
+# Archives & staging artifacts
+*.tar
+*.tar.gz
+*.tgz
+*.tar.zst
+*.zip
+
+# Python / OS artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+Thumbs.db
