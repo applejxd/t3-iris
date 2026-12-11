@@ -1,17 +1,20 @@
 ---
 name: dispatch
-description: 他プロジェクト・別ホストへタスクを委譲（delegate_task または常駐親スレッドへの t3_thread_send）するときの標準ブリーフ作成・割り込み防止・ops/active-missions.md 記録手順。複数リポジトリに跨る実装・調査・リリース指揮で使う。
+description: 他プロジェクト・別ホストへタスクを委譲・切り出し（delegate_task / 常駐スレッドへの t3_thread_send / 直列ブロック防止の t3_thread_launch）するときの標準ブリーフ作成・割り込み防止・ops/active-missions.md 記録手順。複数リポジトリに跨る実装・調査・リリース指揮で使う。
 ---
 
 # Dispatch（タスク委譲・割り込み防止・台帳記録）
 
-## 1. 手段の選択と `steer` 割り込み防止
+## 1. 手段の選択・直列ブロック（Head-of-Line Blocking）防止・`steer` 割り込み防止
+
+司令塔スレッド自身で個別プロジェクトの長尺対話・実装・`ask` 承認待ち操作を抱え込むと、別スレッドからの委嘱や利用者の並行相談が直列ブロックされる。以下の基準で手段を使い分ける。
 
 | ケース | 使うツール | 必須ルール・完了待ちの方法 |
 |---|---|---|
-| 単発の調査・新機能実装・バグ修正・独立監査 | `delegate_task` (`mode: "async"`, 編集ありなら `isolation: "worktree"`) | **そのままターン終了**（完了・質問発生時に親スレッドが自動起床する。ポーリング禁止） |
-| 常駐運用スレッド（`chezmoi` 親スレッド、リリース管理スレッド等）への依頼 | `t3_thread_send` | **送信前に `t3_thread_read(limit=2)` で相手の状態を確認必須**。相手が `running` なら実行中ターンへの `steer` 割り込みを防ぐため **必ず `mode: "queue"`** を使う（`idle` / `completed` なら `mode: "auto"` 可、`steer` は利用者明示時のみ） |
-| 新規トップレベルスレッドを利用者から明示依頼された場合のみ | `t3_thread_launch` (`workspaceStrategy` 明示) | 利用者に `link` をそのまま提示 |
+| 単発の調査・新機能実装・バグ修正・独立監査（`delegate_task` で対象を指定できる場合） | `delegate_task` (`mode: "async"`, 編集ありなら `isolation: "worktree"`) | **そのままターン終了**（完了・質問発生時に親スレッドが自動起床する。ポーリング禁止） |
+| 常駐運用スレッド（設定管理スレッド、リリース管理スレッド等）への依頼 | `t3_thread_send` | **送信前に `t3_thread_read(limit=2)` で相手の状態を確認必須**。相手が `running` なら実行中ターンへの `steer` 割り込みを防ぐため **必ず `mode: "queue"`** を使う（`idle` / `completed` なら `mode: "auto"` 可、`steer` は利用者明示時のみ） |
+| 同一スレッド内で複数の相談テーマが混線し、会話履歴ごと別レーンへ分岐したい場合 | `t3_thread_transfer` (`action: "fork"`, `title` 明示) | 分岐スレッドの `link` を `workspace/ops/active-missions.md` に記録し、利用者にそのまま提示 |
+| ① 同一環境内の別プロジェクトで稼働・待機スレッドが無く `delegate_task` で対象を指定できない場合<br>② 複数ターンの対話・実装・実機検証を伴う中長期案件が並行進行している場合<br>③ 同一プロジェクトで独立した重い作業が並行し `queue` では直列待ちになる場合<br>④ 利用者から新規スレッド作成を明示依頼された場合 | `t3_thread_launch` (`workspaceStrategy` 明示: 単一書き手なら `root`、並行書き手なら `worktree`) | 確定済みの前提・制約・禁止事項を初期プロンプトで引き継ぎ、`workspace/ops/active-missions.md` に記録して利用者に `link` をそのまま提示 |
 
 ## 2. 委譲ブリーフの必須 5 項目
 
