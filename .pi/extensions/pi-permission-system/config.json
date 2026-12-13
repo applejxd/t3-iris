@@ -41,6 +41,8 @@
       "t3-code:t3_worktree_list": "allow",
       "t3-code:list_thread_pull_requests": "allow",
       "t3-code:list_thread_issues": "allow",
+      "t3-code:html_preview": "allow",
+      "t3-code:html_render": "allow",
       "t3-code:schedule_task": "ask",
       "t3-code:delete_scheduled_task": "ask",
       "t3-code:run_scheduled_task_now": "ask",
