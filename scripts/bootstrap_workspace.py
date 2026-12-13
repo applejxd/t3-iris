@@ -13,7 +13,7 @@ def bootstrap(repo_root: Path) -> list[str]:
     workspace_dir = repo_root / "workspace"
     created: list[str] = []
 
-    for sub in ("registry", "ops", "notes", "staging"):
+    for sub in ("registry", "ops", "ops/decisions-inbox", "notes", "staging", "memory", "routines"):
         target_sub = workspace_dir / sub
         if not target_sub.exists():
             target_sub.mkdir(parents=True, exist_ok=True)

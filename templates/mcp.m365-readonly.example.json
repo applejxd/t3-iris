@@ -1,0 +1,26 @@
+{
+  "$schema": "https://pi.dev/schemas/mcp.schema.json",
+  "mcpServers": {
+    "m365": {
+      "description": "Approved M365 read and draft tools only (first-match-wins: destructive/outbound patterns hidden first)",
+      "exposure": "deferred",
+      "toolExposure": {
+        "*send*": "hidden",
+        "*post*": "hidden",
+        "*reply*": "hidden",
+        "*forward*": "hidden",
+        "*delete*": "hidden",
+        "*remove*": "hidden",
+        "*share*": "hidden",
+        "*grant*": "hidden",
+        "*update*": "hidden",
+        "read_*": "deferred",
+        "get_*": "deferred",
+        "list_*": "deferred",
+        "search_*": "deferred",
+        "create_draft*": "deferred",
+        "*": "hidden"
+      }
+    }
+  }
+}

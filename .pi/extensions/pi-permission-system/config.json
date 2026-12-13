@@ -1,10 +1,55 @@
 {
   "$schema": "https://raw.githubusercontent.com/gotgenes/pi-packages/main/packages/pi-permission-system/schemas/permissions.schema.json",
   "permission": {
+    "personal_memory": "allow",
+    "personal_followup": "allow",
+    "personal_heartbeat": "allow",
+    "bash": {
+      "python3 scripts/heartbeat_preflight.py": "allow",
+      "python3 scripts/heartbeat_preflight.py *": "allow",
+      "python scripts/heartbeat_preflight.py": "allow",
+      "python scripts/heartbeat_preflight.py *": "allow",
+      "py -3 scripts/heartbeat_preflight.py": "allow",
+      "py -3 scripts/heartbeat_preflight.py *": "allow",
+      "python3 scripts/decision_form.py list-pending": "allow",
+      "python3 scripts/decision_form.py cleanup": "allow",
+      "python3 scripts/decision_form.py consume *": "allow",
+      "python3 -u scripts/decision_form.py serve --spec workspace/ops/decisions-inbox/*": "allow",
+      "python scripts/decision_form.py list-pending": "allow",
+      "python scripts/decision_form.py cleanup": "allow",
+      "python scripts/decision_form.py consume *": "allow",
+      "python -u scripts/decision_form.py serve --spec workspace/ops/decisions-inbox/*": "allow",
+      "py -3 scripts/decision_form.py list-pending": "allow",
+      "py -3 scripts/decision_form.py cleanup": "allow",
+      "py -3 scripts/decision_form.py consume *": "allow",
+      "py -3 -u scripts/decision_form.py serve --spec workspace/ops/decisions-inbox/*": "allow"
+    },
     "mcp": {
       "t3-code:t3_thread_send": "allow",
       "t3-code:t3_queue": "allow",
-      "t3-code:t3_pending_request": "allow"
+      "t3-code:t3_pending_request": "allow",
+      "t3-code:t3_thread_organize": "allow",
+      "t3-code:t3_environment_read": "allow",
+      "t3-code:t3_environment_links": "allow",
+      "t3-code:t3_project_list": "allow",
+      "t3-code:t3_project_read": "allow",
+      "t3-code:list_scheduled_tasks": "allow",
+      "t3-code:t3_thread_list": "allow",
+      "t3-code:t3_thread_read": "allow",
+      "t3-code:t3_thread_search": "allow",
+      "t3-code:t3_worktree_status": "allow",
+      "t3-code:t3_worktree_list": "allow",
+      "t3-code:list_thread_pull_requests": "allow",
+      "t3-code:list_thread_issues": "allow",
+      "t3-code:schedule_task": "ask",
+      "t3-code:delete_scheduled_task": "ask",
+      "t3-code:run_scheduled_task_now": "ask",
+      "t3-code:t3_project_create": "ask",
+      "t3-code:t3_project_update": "ask",
+      "t3-code:t3_project_delete": "ask",
+      "t3-code:t3_project_clone": "ask",
+      "t3-code:t3_attachment_prepare_upload": "ask",
+      "t3-code:t3_thread_send_attachments": "ask"
     }
   }
 }
