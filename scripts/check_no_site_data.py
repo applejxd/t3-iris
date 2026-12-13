@@ -35,6 +35,14 @@ SUSPICIOUS_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 
 
+FORBIDDEN_PATH_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("Site-local workspace path", re.compile(r"^workspace(?:/|$)")),
+    ("Temporary directory path", re.compile(r"^\.tmp(?:/|$)")),
+    ("Local MCP config", re.compile(r"^\.pi/mcp\.json$")),
+    ("Local override file", re.compile(r"(?:^|/).+\.local\.(?:json|md)$")),
+)
+
+
 def list_candidate_files(repo_root: Path) -> list[Path]:
     proc = subprocess.run(
         ["git", "ls-files", "-co", "--exclude-standard", "-z"],
@@ -49,10 +57,14 @@ def list_candidate_files(repo_root: Path) -> list[Path]:
 def scan_files(repo_root: Path, files: list[Path]) -> list[str]:
     findings: list[str] = []
     self_rel = Path("scripts/check_no_site_data.py")
-    test_file_rel = Path("tests/test_orchestrator_tools.py")
+    test_file_rel = Path("tests/test_iris_tools.py")
 
     for file_path in files:
         rel = file_path.relative_to(repo_root)
+        rel_posix = rel.as_posix()
+        for label, pattern in FORBIDDEN_PATH_RULES:
+            if pattern.search(rel_posix):
+                findings.append(f"{rel_posix}:1: [Forbidden path: {label}] must never be tracked in Git")
         if rel in (self_rel, test_file_rel):
             continue
         if not file_path.is_file():

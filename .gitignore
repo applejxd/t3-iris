@@ -3,6 +3,7 @@
 /.tmp/
 
 # Local Pi overrides
+.pi/mcp.json
 .pi/extensions/pi-permission-system/config.local.json
 *.local.json
 *.local.md

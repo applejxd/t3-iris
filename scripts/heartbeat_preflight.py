@@ -5,10 +5,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 from datetime import datetime
 from pathlib import Path
 
+IRIS_MAX_CHARS = 1000
 USER_MAX_CHARS = 1500
 MEMORY_MAX_CHARS = 2500
 CANDIDATE_MAX_CHARS = 2000
@@ -16,6 +18,8 @@ CANDIDATE_SOURCE_MAX_CHARS = 200
 MAX_CANDIDATES = 50
 DEFAULT_QUIET_HOURS = "23:00-07:00"
 SEPARATOR = "\n§\n"
+REPO_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_IRIS_TEMPLATE = REPO_ROOT / "templates" / "IRIS.md"
 # ECMAScript String.trim() whitespace, not Python's broader str.strip() default.
 JS_WHITESPACE = "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
 DUE_PATTERN = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}(?: [0-9]{2}:[0-9]{2})?")
@@ -122,7 +126,39 @@ def heartbeat_state(file: Path) -> dict:
     return {"runs": state.get("runs", {})}
 
 
-def preflight(workspace: Path, now: datetime, quiet_hours: str = DEFAULT_QUIET_HOURS) -> dict:
+def read_optional_text(file: Path) -> tuple[bool, str]:
+    try:
+        return True, file.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return False, ""
+
+
+def iris_status(workspace: Path, template_file: Path | None = DEFAULT_IRIS_TEMPLATE) -> dict[str, object]:
+    exists, raw = read_optional_text(workspace / "IRIS.md")
+    source = "none"
+    if exists:
+        source = "workspace"
+    elif template_file is not None:
+        t_exists, t_raw = read_optional_text(template_file)
+        if t_exists:
+            source = "template"
+            raw = t_raw
+    text = trim(body(raw, "<!-- CONTENT -->"))
+    used = len(text)
+    return {
+        "source": source,
+        "used_chars": used,
+        "max_chars": IRIS_MAX_CHARS,
+        "usage_percent": (200 * used + IRIS_MAX_CHARS) // (2 * IRIS_MAX_CHARS),
+    }
+
+
+def preflight(
+    workspace: Path,
+    now: datetime,
+    quiet_hours: str = DEFAULT_QUIET_HOURS,
+    template_file: Path | None = DEFAULT_IRIS_TEMPLATE,
+) -> dict:
     match = QUIET_HOURS_PATTERN.fullmatch(quiet_hours)
     if not match:
         raise ValueError("Quiet hours must use HH:MM-HH:MM.")
@@ -137,6 +173,7 @@ def preflight(workspace: Path, now: datetime, quiet_hours: str = DEFAULT_QUIET_H
         "now_local": now_local,
         "quiet_hours": quiet,
         "morning_catchup_needed": now.hour >= 9 and morning_date != now_local[:10],
+        "iris": iris_status(workspace, template_file),
         "memory": {
             "user": memory_status(workspace / "memory" / "USER.md", USER_MAX_CHARS),
             "memory": memory_status(workspace / "memory" / "MEMORY.md", MEMORY_MAX_CHARS),
@@ -147,9 +184,17 @@ def preflight(workspace: Path, now: datetime, quiet_hours: str = DEFAULT_QUIET_H
     }
 
 
+def resolve_default_workspace() -> Path:
+    env_dir = os.environ.get("IRIS_WORKSPACE_DIR", "").strip()
+    if env_dir:
+        return Path(env_dir).resolve()
+    return REPO_ROOT / "workspace"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--workspace", type=Path, default=Path(__file__).resolve().parents[1] / "workspace")
+    parser.add_argument("--workspace", type=Path, default=resolve_default_workspace())
+    parser.add_argument("--template-iris", default=None, help="Optional fallback IRIS.md template path (empty string disables fallback)")
     parser.add_argument("--now", help="ISO8601 time (without an offset, treated as local time)")
     parser.add_argument("--quiet-hours", default=DEFAULT_QUIET_HOURS, metavar="HH:MM-HH:MM")
     args = parser.parse_args(argv)
@@ -160,7 +205,13 @@ def main(argv: list[str] | None = None) -> int:
             now = datetime.fromisoformat(text)
             if now.tzinfo is not None:
                 now = now.astimezone()
-        report = preflight(args.workspace, now, args.quiet_hours)
+        if args.template_iris is None:
+            template_file: Path | None = DEFAULT_IRIS_TEMPLATE
+        elif args.template_iris == "":
+            template_file = None
+        else:
+            template_file = Path(args.template_iris)
+        report = preflight(args.workspace, now, args.quiet_hours, template_file=template_file)
     except (ValueError, TypeError, AttributeError, OSError) as exc:
         parser.error(str(exc))
     # Escaped output works even where the process locale is not UTF-8.

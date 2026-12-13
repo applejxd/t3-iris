@@ -1,0 +1,6 @@
+# Ephemeral / machine-generated state (keep out of cross-machine workspace Git sync)
+ops/heartbeat-state.json
+ops/decisions-inbox/
+staging/
+.DS_Store
+Thumbs.db

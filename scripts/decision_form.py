@@ -1319,32 +1319,40 @@ def consume_decision(workspace: Path, form_id: str) -> dict[str, Any]:
     return data
 
 
+def _default_workspace_dir(repo_root: Path) -> Path:
+    env_dir = os.environ.get("IRIS_WORKSPACE_DIR", "").strip()
+    if env_dir:
+        return Path(env_dir).resolve()
+    return (repo_root / "workspace").resolve()
+
+
 def _validate_workspace_arg(workspace_arg: Path, repo_root: Path) -> Path:
     resolved = workspace_arg.resolve()
-    default_ws = (repo_root / "workspace").resolve()
-    # Allow either the repository's workspace/ or an isolated temporary directory during tests.
+    allowed_roots = {(repo_root / "workspace").resolve(), _default_workspace_dir(repo_root)}
+    # Allow the repository's workspace/, configured IRIS_WORKSPACE_DIR, or an isolated temp directory during tests.
     tmp_roots = {Path(tempfile.gettempdir()).resolve()}
     for env_name in ("TMPDIR", "TEMP", "TMP"):
         val = os.environ.get(env_name)
         if val:
             tmp_roots.add(Path(val).resolve())
-    if resolved == default_ws or default_ws in resolved.parents:
+    if any(resolved == root or root in resolved.parents for root in allowed_roots):
         return resolved
     if any(resolved == tr or tr in resolved.parents for tr in tmp_roots):
         return resolved
-    raise ValueError("workspace must be the repository workspace/ directory (or temp directory in tests).")
+    raise ValueError("workspace must be the repository workspace/, IRIS_WORKSPACE_DIR, or a temp directory in tests.")
 
 
 def _validate_render_out_path(out_arg: Path, repo_root: Path) -> Path:
     resolved = out_arg.resolve()
     allowed_roots = [
         (repo_root / "workspace").resolve(),
+        _default_workspace_dir(repo_root),
         (repo_root / ".tmp").resolve(),
         Path(tempfile.gettempdir()).resolve(),
     ]
     if any(resolved != root and root in resolved.parents for root in allowed_roots):
         return resolved
-    raise ValueError("--out must point inside workspace/ or .tmp/.")
+    raise ValueError("--out must point inside workspace/, IRIS_WORKSPACE_DIR, or .tmp/.")
 
 
 def _load_spec_arg(spec_arg: str) -> dict[str, Any]:
@@ -1529,7 +1537,7 @@ def main(argv: list[str] | None = None) -> int:
                 pass
 
     repo_root = Path(__file__).resolve().parents[1]
-    default_ws = repo_root / "workspace"
+    default_ws = _default_workspace_dir(repo_root)
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
 

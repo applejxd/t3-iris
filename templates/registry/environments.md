@@ -4,4 +4,4 @@
 
 | Label | Environment ID | OS / Shell | Access | 主な役割・ルーティング基準 |
 |---|---|---|---|---|
-| `(local)` | `(fill via fleet-sync)` | | `full-access` | この司令塔が稼働するメイン環境 |
+| `(local)` | `(fill via fleet-sync)` | | `full-access` | Iris が稼働するメイン環境 |

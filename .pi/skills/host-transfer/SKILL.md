@@ -10,7 +10,7 @@ T3 Code 標準の `t3_thread_handoff` は Git バンドル専用であり、**�
 
 ## 0. 鉄則（外部パスと人間ゲート）
 
-- **司令塔から自ツリー外のパスを直接叩かない**: コピー元パスへの `scan` / `pack` は、必ずコピー元環境・プロジェクト上の **`delegate_task`** で実行させる（`external_directory` 承認タイムアウトを防ぐ）。
+- **メインスレッドから自ツリー外のパスを直接叩かない**: コピー元パスへの `scan` / `pack` は、必ずコピー元環境・プロジェクト上の **`delegate_task`** で実行させる（`external_directory` 承認タイムアウトを防ぐ）。
 - **転送前の人間ゲート必須**: 梱包・送信の前に必ず `scan` 結果（ファイル数・サイズ・自動除外されたディレクトリ・秘密候補一覧）を利用者に提示し、**特に拠点やネットワーク境界（会社 ⇄ 自宅、社内環境間など）を跨ぐ転送では利用者の明示承認を得てから**実行する。
 
 ## 1. 事前スキャン（秘密情報・不要キャッシュ・`.git` 除外の確認）
@@ -18,7 +18,7 @@ T3 Code 標準の `t3_thread_handoff` は Git バンドル専用であり、**�
 コピー元ホスト上で次を実行する（Windows は `python` または `py -3`、Linux/macOS は `python3`）：
 
 ```sh
-python3 <orchestrator>/scripts/host_transfer.py scan <コピー元パス>
+python3 <t3-iris>/scripts/host_transfer.py scan <コピー元パス>
 ```
 
 - **`.git` は既定で除外される**（`.git/config` 内の埋め込み資格情報や `.git/hooks/*` による任意コード実行を防ぐため）。どうしても `.git` ごと送る必要がある場合のみ `--include-git` を指定する（その場合も `.git/hooks` は強制除外され、`.git/config` は秘密候補として検査される。受信側では信頼できる送信元か必ず確認する）。
@@ -31,7 +31,7 @@ python3 <orchestrator>/scripts/host_transfer.py scan <コピー元パス>
 出力先は `workspace/staging/<slug>/`（またはコピー元ホストの一時 staging）にする（`out-dir` が `src` 配下でも自動で自己巻き込み除外される）：
 
 ```sh
-python3 <orchestrator>/scripts/host_transfer.py pack <コピー元パス> \
+python3 <t3-iris>/scripts/host_transfer.py pack <コピー元パス> \
   --out-dir workspace/staging/<slug> \
   --exclude-secrets
 ```

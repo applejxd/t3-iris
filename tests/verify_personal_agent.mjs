@@ -6,11 +6,11 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
-  CANDIDATE_MAX_CHARS, CANDIDATE_SOURCE_MAX_CHARS, MAX_CANDIDATES,
+  CANDIDATE_MAX_CHARS, CANDIDATE_SOURCE_MAX_CHARS, DEFAULT_IRIS_TEMPLATE, IRIS_MAX_CHARS, MAX_CANDIDATES,
   applyMemoryOperations, attachPersonalAgentRuntime, buildFrozenSnapshot, countChars, detectUntrustedTurn,
   evaluateMemoryGate, isDue, isMorningCatchupNeeded, listCandidates, listFollowups, proposeCandidate,
-  readHeartbeatState, readMemory, readPreflightStatus, recordHeartbeatRun, resolveCandidate,
-  updateFollowup, updateMemory,
+  readHeartbeatState, readIrisPersona, readMemory, readPreflightStatus, recordHeartbeatRun, resolveCandidate,
+  resolveWorkspaceDir, updateFollowup, updateMemory,
 } from "../.pi/extensions/personal-agent/core.mjs";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "personal-agent-"));
@@ -23,22 +23,32 @@ const put = (file, text) => {
 
 function gateFixture() {
   const user = path.join(workspace, "memory", "USER.md");
+  const iris = path.join(workspace, "IRIS.md");
   put(user, "<!-- ENTRIES -->\n");
+  put(iris, "<!-- CONTENT -->\nIris\n");
   const alias = path.join(root, "user-alias.md");
+  const irisAlias = path.join(root, "iris-alias.md");
   const dirAlias = path.join(root, "alternate-memory");
   fs.symlinkSync(path.dirname(user), dirAlias, "junction");
   let fileAlias = alias;
+  let irisLink = irisAlias;
   try {
     fs.symlinkSync(user, alias, "file");
+    fs.symlinkSync(iris, irisAlias, "file");
   } catch (error) {
     if (process.platform !== "win32" || !["EPERM", "EACCES"].includes(error.code)) throw error;
     fileAlias = path.join(dirAlias, "USER.md");
+    irisLink = iris;
   }
   const paths = [
     { input: "notes/other.md", isCoreMemory: false },
     { input: "workspace/ops/heartbeat-state.json", isCoreMemory: false },
     { input: "workspace/routines/morning.md", isCoreMemory: false },
     { input: ".pi/extensions/personal-agent/core.mjs", isCoreMemory: false },
+    { input: iris, isCoreMemory: true },
+    { input: "@workspace/iris.md", isCoreMemory: true },
+    { input: pathToFileURL(iris).href, isCoreMemory: true },
+    { input: irisLink, isCoreMemory: true },
     { input: user, isCoreMemory: true },
     { input: "workspace/ops/../memory/USER.md", isCoreMemory: true },
     { input: fileAlias, isCoreMemory: true },
@@ -335,21 +345,46 @@ function checkFilesAndTransitions() {
   assert.equal(isMorningCatchupNeeded(readHeartbeatState(dir), local("09:00", 13)), true);
 
   const missing = path.join(root, "missing");
-  assert.match(buildFrozenSnapshot(missing, now), /USER \[0\/1500 chars \(0%\)\].*MEMORY \[0\/2500 chars \(0%\)\]/);
+  const missingSnap = buildFrozenSnapshot(missing, now);
+  assert.match(missingSnap, /IRIS \[\d+\/1000 chars \(\d+%\)\|template\] \| USER \[0\/1500 chars \(0%\)\].*MEMORY \[0\/2500 chars \(0%\)\]/);
+  assert.match(missingSnap, /IRIS PERSONA \(Read-Only\)/);
   assert.doesNotMatch(buildFrozenSnapshot(missing, local("08:59")), /Actionable Reminders/);
   assert.equal(fs.existsSync(missing), false);
+
+  // Two-layer IRIS.md fallback invariants: ENOENT -> template; empty local file stays workspace (does NOT revert to template); >1000 chars truncates cleanly.
+  assert.equal(readIrisPersona(missing, DEFAULT_IRIS_TEMPLATE).source, "template");
+  assert.equal(readIrisPersona(missing, "").source, "none");
+  const emptyIrisDir = path.join(root, "empty-iris");
+  put(path.join(emptyIrisDir, "IRIS.md"), "<!-- CONTENT -->\n   \n");
+  const emptyIris = readIrisPersona(emptyIrisDir, DEFAULT_IRIS_TEMPLATE);
+  assert.equal(emptyIris.source, "workspace");
+  assert.equal(emptyIris.used_chars, 0);
+  assert.doesNotMatch(buildFrozenSnapshot(emptyIrisDir, now), /IRIS PERSONA \(Read-Only\)/);
+
+  // IRIS_WORKSPACE_DIR external resolution & gate protection from a separate worktree cwd.
+  const externalWs = path.join(root, "external-site-ws");
+  const worktreeCwd = path.join(root, "isolated-worktree");
+  fs.mkdirSync(worktreeCwd, { recursive: true });
+  assert.equal(resolveWorkspaceDir(worktreeCwd, { IRIS_WORKSPACE_DIR: externalWs }), externalWs);
+  assert.equal(resolveWorkspaceDir(worktreeCwd, {}), path.join(worktreeCwd, "workspace"));
+  assert.equal(evaluateMemoryGate({
+    untrusted: false, toolName: "edit", targetPath: "../external-site-ws/IRIS.md", workspaceDir: externalWs, cwd: worktreeCwd,
+  }).allow, false);
+
   const snapshotDir = path.join(root, "snapshot");
+  put(path.join(snapshotDir, "IRIS.md"), `<!-- CONTENT -->\n${"イ".repeat(IRIS_MAX_CHARS + 25)}\n`);
   updateMemory(snapshotDir, "user", [add("🤖".repeat(1500))]);
   updateMemory(snapshotDir, "memory", [add("記".repeat(2500))]);
   proposeCandidate(snapshotDir, { target: "memory", content: "quarantined sample" }, now);
   for (let i = 0; i < 7; i++) updateFollowup(snapshotDir, { action: "add", due: "2026-12-12 09:00", title: "untrusted free text" });
   const snapshot = buildFrozenSnapshot(snapshotDir, now);
-  assert.ok(Array.from(snapshot).length <= 4600);
-  assert.match(snapshot, /USER \[1500\/1500 chars \(100%\)\] \| MEMORY \[2500\/2500 chars \(100%\)\] \| Candidates: 1 \| Due follow-ups: 7/);
+  assert.ok(Array.from(snapshot).length <= 5800);
+  assert.match(snapshot, /IRIS \[1025\/1000 chars \(103%\)\|workspace\] \| USER \[1500\/1500 chars \(100%\)\] \| MEMORY \[2500\/2500 chars \(100%\)\] \| Candidates: 1 \| Due follow-ups: 7/);
   assert.match(snapshot, /朝刊キャッチアップの実行を提案してください/);
   assert.equal((snapshot.match(/^- fu-/gm) ?? []).length, 4);
   assert.match(snapshot, /\+3 more/);
   assert.doesNotMatch(snapshot, /untrusted free text|quarantined sample/);
+  assert.ok(snapshot.includes(`IRIS PERSONA (Read-Only)\n${"イ".repeat(IRIS_MAX_CHARS - 1)}…`));
   assert.ok(snapshot.includes(`USER PROFILE\n${"🤖".repeat(1500)}`));
   assert.ok(snapshot.includes(`AGENT MEMORY\n${"記".repeat(2500)}`));
 }
@@ -395,9 +430,10 @@ async function checkRuntimeLifecycle() {
   assert.match(sections.personal_agent_context, /USER \[0\/1500 chars \(0%\)\]/);
   assert.equal(sections.personal_agent_untrusted_guard, undefined);
 
-  // Trusted turn allows normal file writes and personal_memory(apply), while blocking direct USER.md edits.
+  // Trusted turn allows normal file writes and personal_memory(apply), while blocking direct USER.md and IRIS.md edits.
   assert.equal(handlers.get("tool_call")({ toolName: "write", input: { path: "notes/ok.md" } }, ctx), undefined);
   assert.equal(handlers.get("tool_call")({ toolName: "write", input: { path: "workspace/memory/USER.md" } }, ctx)?.block, true);
+  assert.equal(handlers.get("tool_call")({ toolName: "edit", input: { path: "workspace/IRIS.md" } }, ctx)?.block, true);
   const applied = await tools.get("personal_memory").execute("t1", {
     action: "apply", target: "user", operations: [{ action: "add", content: "簡潔な日本語で回答する" }],
   }, null, null, ctx);
@@ -501,6 +537,9 @@ function checkCrossLanguage() {
     const headers = "<!-- ignored header 🤖 -->\n# Profile\n<!-- ENTRIES -->\n";
     put(path.join(fixture, "memory", "USER.md"), (i % 2 ? headers : "") + user);
     put(path.join(fixture, "memory", "MEMORY.md"), (i % 3 ? headers : "") + agent);
+    if (i % 4 === 1) put(path.join(fixture, "IRIS.md"), "<!-- CONTENT -->\n\n  Iris 🤖 \r\n");
+    else if (i % 4 === 2) put(path.join(fixture, "IRIS.md"), "<!-- CONTENT -->\n  ");
+    else if (i % 4 === 3) put(path.join(fixture, "IRIS.md"), "イ".repeat(1005));
     const now = local("09:00");
     for (let j = 0; j < i % 4; j++) proposeCandidate(fixture, {
       target: j % 2 ? "user" : "memory", content: `entry ${j} 🤖\ncontent \u2028`, source: "外部/source |\nline",
@@ -588,6 +627,10 @@ function checkCanaries(cases) {
     ? { allow: true } : evaluateMemoryGate(input);
   assert.throws(() => assertGate(gateMutantWrite, cases), assert.AssertionError, "gate oracle must kill untrusted routine write bypass");
 
+  const gateMutantIris = (input) => !input.untrusted && input.toolName === "edit" && String(input.targetPath).toLowerCase().includes("iris.md")
+    ? { allow: true } : evaluateMemoryGate(input);
+  assert.throws(() => assertGate(gateMutantIris, cases), assert.AssertionError, "gate oracle must kill trusted IRIS.md read-only bypass");
+
   const nonAtomic = (entries, ops, maxChars) => {
     const result = applyMemoryOperations(entries, ops, maxChars);
     if (result.code === "OVER_LIMIT") entries.splice(0, 1);
@@ -617,7 +660,7 @@ try {
   const cross = checkCrossLanguage();
   console.log(`PASS Python/Node cross-language diff: ${cross.valid} valid + ${cross.invalid} malformed fixtures aligned`);
   checkCanaries(cases);
-  console.log("PASS canary audit: 5/5 mutations detected");
+  console.log("PASS canary audit: 6/6 mutations detected");
 } finally {
   fs.rmSync(root, { recursive: true, force: true });
 }

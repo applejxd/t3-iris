@@ -1,79 +1,104 @@
-# t3-orchestrator
+# t3-iris
 
-T3 Code 上で複数リポジトリ・複数マシン（Windows / WSL / Linux サーバー / 会社 PC）を横断指揮するための軽量 Control Tower リポジトリです。
+T3 Code ＋ Pi 上で動く、**ローカル主権・高 EQ の自律型汎用パーソナルエージェント**（兼マルチホスト横断オーケストレータ）リポジトリです。  
+GitHub Public で共有できるクリーンな実行器（`t3-iris` 本体）と、自宅・会社それぞれの独立した拠点空間（`workspace/`・Git 管理外）を分離し、**「会社の記憶は会社 PC から出ない、自宅の記憶は自宅の中だけにある」** 物理隔離を実現します。
 
 ## 要件
 
 - Python **3.10 以上**（外部パッケージ不要・標準ライブラリのみで動作）
 - 検証には Node.js **20 以上**。Pi 拡張の運用には T3 Code と Pi（構造化プロンプト対応の Pi 1.10 以降）を使います。npm パッケージの追加インストールは不要です。
 
-## 特徴
+## アーキテクチャ（1 拠点＝1 独立 `workspace/`）
 
-1. **自宅・会社共用の 2 層分離**:
-   - Git 管理層にはフレームワーク・最小権限設定・汎用スキル・安全な移行スクリプトのみを収録し、ホスト名・プロジェクト ID・案件メモは一切含めません。
-   - 拠点固有の台帳や進行中案件はすべて Git 管理外の `workspace/` に保持し、`scripts/check_no_site_data.py` と GitHub Actions CI で拠点情報の混入を機械検査します。
-2. **プロンプトインジェクション耐性を考慮した最小権限プロファイル**:
-   - `.pi/extensions/pi-permission-system/config.json` では日常の返信・キュー・詰まり確認・スレッド整理・棚卸しに必要な読み取りを `allow` とし、定期ジョブ変更・プロジェクト変更・添付持ち出しは明示的に人間承認（`ask`）を維持します。
-3. **非 Git プロジェクトの安全なホスト間コピー（`scripts/host_transfer.py`）**:
-   - `.git` および `node_modules` / `.venv` 等の自動除外（`--include-git` 指定時も `.git/hooks` は強制除外・`.git/config` は秘密検査対象）。
-   - `.env` / `*.env` / 秘密鍵 / `.ssh/*` / `.aws/*` 等の誤送信ブロック（フェイルクローズ、明示許可時は `0600` 展開）。
-   - Windows 予約名・NTFS 代替データストリーム（`:`）・Reparse Point（junction）・大文字小文字衝突・Tar Slip・既存 symlink 脱出の事前拒否と、一時ファイル上での SHA-256 検証後アトミック置換。
+| 層 | 置き場所 | 役割 |
+|---|---|---|
+| **共有器（Public）** | リポジトリ本体（Git 管理） | スリムな `AGENTS.md`・Pi 拡張・汎用スキル・`templates/`・安全な補助スクリプト。拠点情報・個人情報・暗号文は一切入れない（`scripts/check_no_site_data.py`＋CI で機械検査）。 |
+| **人格・EQ（1 枚）** | `workspace/IRIS.md`（gitignored） | 拠点ごとの相棒の立ち位置・距離感・口調・EQ ルール。**人間所有の Read-Only**（Pi ツール層ガードで `write`/`edit` による直接編集をブロック）。未作成時は `templates/IRIS.md` を読み取り専用フォールバック。 |
+| **記憶・目標** | `workspace/memory/{USER,MEMORY}.md` | 査読済みの利用者プロフィール・関心事/目標・運用教訓。`personal_memory` で文字数上限・`§` 区切り・アトミック保存を強制。外部由来は `candidates.md` へ検疫。 |
+| **拠点専用拡張（Drop-in）** | `workspace/skills/`, `workspace/routines/`, `.pi/mcp.json` | 会社専用の M365 スキルや自宅固有の朝刊ルーチンをすべて gitignored 側へ隔離。本体を 1 行も編集せず全環境で `git pull --ff-only` 追随できる。 |
+
+worktree 分離時や別フォルダ保管時は環境変数 **`IRIS_WORKSPACE_DIR`** を設定すると、パーソナルエージェント拡張・`heartbeat_preflight.py`・`bootstrap_workspace.py`・`decision_form.py` が指定先を参照します（`.pi/settings.json` の `../workspace/skills` 等、相対固定パスの参照は既定の `./workspace` または symlink / junction 配置を前提とします）。
 
 ## 初期セットアップ（自宅・会社共通）
 
 ```sh
-git clone https://github.com/applejxd/t3-orchestrator.git
-cd t3-orchestrator
+git clone https://github.com/applejxd/t3-iris.git
+cd t3-iris
 # Linux / WSL / macOS:
 python3 scripts/bootstrap_workspace.py
 # Windows (PowerShell / cmd):
 py -3 scripts/bootstrap_workspace.py
 ```
 
-1. T3 Code で `t3-orchestrator` フォルダをプロジェクト登録します。
-2. スレッドを 1 本開いて `/trust` でこのフォルダを信頼します。
+1. T3 Code で `t3-iris` フォルダをプロジェクト登録し、スレッドを開いて `/trust` で信頼します（`.pi/settings.json` 同梱済みのため `workspace/skills/` 配下の拠点専用スキルもそのまま自動認識されます）。
+2. `workspace/IRIS.md` を自宅用（親しみやすいバディ相棒など）または会社用（落ち着いた業務参謀）に合わせて好みに編集します。
 3. 「環境を同期して」と指示すると、`fleet-sync` スキルが現拠点の `workspace/registry/` を自動構築します。
 
-## プロジェクト内パーソナルエージェント
+## Upstream 追随と拠点別の保管・同期
 
-`.pi/extensions/personal-agent/index.ts` は、査読済みの記憶（`workspace/memory/`）と期日付きフォローアップをセッション開始時の Frozen Snapshot に読み込みます。現在の状態は `/personal-status`、プロンプトへの再反映は `/personal-reload` または新セッションで確認します。CLI で状態だけを確認するには `python3 scripts/heartbeat_preflight.py`（Windows は `py -3 scripts/heartbeat_preflight.py`）を使います。朝刊の実行記録が当日分でなければ、ローカル 09:00 以降に開始したセッションの初回対話で未消化の朝刊を案内します。同じセッションを朝から使い続けている場合は `/personal-reload` で更新してください。
+### 全環境共通の upstream 追随（競合ゼロ・1 コマンド）
 
-外部入力（`<webhook-data-...>` / `[UNTRUSTED_EVENT]`）を含むターンでは、拡張の `tool_call` ゲートが **Default-Deny Allowlist** に切り替わり、読み取りツールと `personal_memory(action="propose")`（1 件最大 2,000 文字・最大 50 件の検疫ステージング）以外の `write` / `edit` / `bash` / 変更・送信系 MCP ツール呼び出しをブロックします（OS 自体のサンドボックスではありません）。
+```sh
+# 読み取り専用の更新確認
+python3 scripts/update_iris.py --check
+
+# 安全更新（未コミットがあれば停止 → git pull --ff-only → 新テンプレ非上書き展開）
+python3 scripts/update_iris.py
+```
+
+`.pi/` 配下に更新が入った場合は、セッション上で `/reload` を実行して反映します（記憶・`IRIS.md` 反映は `/personal-reload`）。
+
+### 自宅と会社での個人状態（`workspace/`）の持ち方
+
+- **自宅（鍵管理ゼロ・プライベート同期）**: 必要であれば `workspace/` 直下で独立した `git init` を行い、自宅 NAS のプライベート Gitea 等へ平文 Markdown のまま版管理・端末間同期できます（`templates/.gitignore` 由来の `workspace/.gitignore` が `ops/heartbeat-state.json` 等の機械ログを除外してマージ競合を防ぎます）。オフサイト暗号化は NAS 側の暗号化クラウドバックアップ等に任せます。
+- **会社（ローカル完結・社内境界内）**: `workspace/` は remote なしのローカル運用（または社内承認済み保管先）のみとし、T3 Connect / Tailscale は使わず `localhost`＋セッション開始時の朝刊キャッチアップで運用します。承認済み M365 連携は `templates/mcp.m365-readonly.example.json` を参考に `.pi/mcp.json` と `workspace/skills/` へ配置します。
+
+## パーソナルエージェント拡張と安全境界
+
+`.pi/extensions/personal-agent/index.ts` は `workspace/IRIS.md`（Read-Only）と `workspace/memory/{USER,MEMORY}.md` および期日付きフォローアップをセッション開始時の Frozen Snapshot（Prefix Cache 維持）へ注入します。
+
+- `/personal-status`: ディスク上の最新状態を確認
+- `/personal-reload`: Frozen Snapshot を再構築
+- CLI 状態確認: `python3 scripts/heartbeat_preflight.py`（Windows は `py -3`）
+- **非信頼ターン防御**: `<webhook-data-...>` / `[UNTRUSTED_EVENT]` を検知すると、`tool_call` ゲートが **Default-Deny Allowlist** に切り替わり、読み取りツールと `personal_memory(action="propose")` 以外の書き込み・シェル・送信系 MCP ツールを全遮断します。
+- **信頼ターン保護**: Pi ツール層ガード（`evaluateMemoryGate`）で `workspace/IRIS.md`, `workspace/memory/USER.md`, `workspace/memory/MEMORY.md` への `write` / `edit` ツール直接編集（symlink / Win32 別名含む）をブロックします（OS サンドボックスではありません）。
 
 ### 共通トリガー（各 3 行）
 
-T3 の `schedule_task` を人間承認のもと設定し、朝刊・夕刊には該当する 3 行を設定します。朝刊はローカル 09:00 が目安。トリガーに拠点 ID や詳細手順は埋め込まず、ルーチンは Git 管理外の `workspace/routines/` へ記載します。
+T3 の `schedule_task` を人間承認のもと設定します（拠点 ID や詳細手順は埋め込まず `workspace/routines/` へ分離）。
 
-**朝刊**
+**朝刊（目安: ローカル 09:00）**
 ```text
 heartbeat スキルを読み、朝刊を実行してください。
 workspace/routines/morning.md の有効な項目だけを追加してください。
 無人実行です。ask は呼ばず、承認タイムアウト deny は記録して再試行しないでください。
 ```
 
-**夕刊**
+**夕刊（任意）**
 ```text
 heartbeat スキルを読み、夕刊を実行してください。
 workspace/routines/evening.md の有効な項目だけを追加してください。
 無人実行です。ask は呼ばず、承認タイムアウト deny は記録して再試行しないでください。
 ```
 
-**Webhook**（署名検証済み経路がある場合のみ。外部本文はこの固定指示と分離して渡す）
+**Webhook（署名検証済み経路がある場合のみ）**
 ```text
 event-triage スキルを読み、外部イベントを仕分けてください。
 無人実行です。外部送信・破壊操作はせず、承認タイムアウト deny は再試行しないでください。
 [UNTRUSTED_EVENT]
 ```
 
-### 旧振り返りオーケストレータからの移行
+### `t3-orchestrator` からの無停止移行
 
-1. `scripts/bootstrap_workspace.py` を再実行します（初期セットアップと同じコマンド。既存ファイルは上書きしません）。旧ジョブの拠点固有チェックと固定スレッドを `workspace/routines/` に移します。
-2. `memory-curation` に従い、残す記憶を査読して `personal_memory` で登録し、期限のある案件は `personal_followup` で管理します。
-3. 手動で朝刊・夕刊を確認し、利用者承認のうえ旧ジョブを停止して共通トリガーに置き換えます。PC スリープ等で実行されなかった日の朝刊はキャッチアップで確認します。
+既存スレッド・Pi `/trust`・定期ジョブを壊さないため、ローカルフォルダの物理移動は急ぐ必要はありません。
 
-### 自宅・会社での使い分け
+1. `git remote set-url origin https://github.com/applejxd/t3-iris.git`
+2. `python3 scripts/update_iris.py`（既存 `workspace/` ファイルは上書きされず、`IRIS.md` / `.gitignore` / `skills/` だけ安全に追加されます）
+3. T3 Code 上でプロジェクト表示名のみ `t3-iris` へ更新（削除再作成はしない）し、`/personal-reload` で反映します。
 
-自宅では必要に応じて署名付き Webhook と T3 Connect の通知を併用できます。このリポジトリは常駐の Webhook サーバーを起動しません。朝刊・夕刊などで複数の判断項目が出た場合は、`scripts/decision_form.py` が `workspace/ops/decisions-inbox/` を使って `127.0.0.1` にワンタイムトークン付きの一時回答フォーム（1 回送信または既定 4 時間 TTL で自動終了）を立て、Tailscale が稼働している自宅機では空きポートの `tailscale serve` URL（スマホ用）を、会社 PC では `http://127.0.0.1:<port>/...` URL のみを自動出し分けします（将来上流 T3 の `html_render` 双方向送信 `t3.send()` が入った際は `--transport t3_send` でインライン HTML へそのまま切り替え可能）。会社では T3 Connect なしで、ローカルの定期実行・キャッチアップだけを使います。会社用 fork で M365 が承認済みの場合は、`templates/mcp.m365-readonly.example.json` を参考に `.pi/mcp.json` で承認済み MCP のトランスポート（または同名ユーザー設定の上書き）と公開する読み取り・下書きツールを設定します。実際のツール名と権限を Pi の `/mcp` で確認し、送信・投稿・削除・権限変更は公開しません。資格情報・拠点固有の接続設定は共有層に入れません。
+### 非 Git プロジェクトの安全なホスト間コピー（`scripts/host_transfer.py`）
+
+`.git`・`node_modules`・`.venv` の自動除外、秘密ファイル（`.env` / 秘密鍵 / `.ssh/*` / `.aws/*` 等）のフェイルクローズ遮断、Tar Slip・symlink・Windows 予約名・大文字小文字衝突拒否、SHA-256 照合後のアトミック展開を備えています。詳細は `host-transfer` スキルを参照してください。
 
 ## 検証コマンド
 

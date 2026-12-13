@@ -27,8 +27,9 @@ class PersonalAgentTests(unittest.TestCase):
             user_file.write_text("Keep this existing data\n", encoding="utf-8")
             bootstrap_workspace.bootstrap(root)
             self.assertEqual(user_file.read_text(encoding="utf-8"), "Keep this existing data\n")
-            for name in ("memory/MEMORY.md", "memory/candidates.md", "ops/followups.md", "routines/morning.md", "routines/evening.md"):
+            for name in ("IRIS.md", ".gitignore", "memory/MEMORY.md", "memory/candidates.md", "ops/followups.md", "routines/morning.md", "routines/evening.md"):
                 self.assertEqual((workspace / name).read_bytes(), (root / "templates" / name).read_bytes())
+            self.assertTrue((workspace / "skills").is_dir())
             self.assertFalse((workspace / "mcp.m365-readonly.example.json").exists())
             self.assertFalse((workspace / "ops" / "heartbeat-state.json").exists())
             self.assertEqual(bootstrap_workspace.bootstrap(root), [])
@@ -43,6 +44,10 @@ class PersonalAgentTests(unittest.TestCase):
                     self.assertEqual(report["heartbeat_state"], {"runs": {}})
                     self.assertEqual(report["pending_candidates"], 0)
                     self.assertEqual(report["due_followups"], [])
+                    self.assertEqual(report["iris"]["source"], "template")
+                    self.assertGreater(report["iris"]["used_chars"], 0)
+                    self.assertLessEqual(report["iris"]["used_chars"], heartbeat_preflight.IRIS_MAX_CHARS)
+                    self.assertEqual(report["iris"]["max_chars"], 1000)
                     self.assertEqual(report["memory"]["user"], {"entries": 0, "used_chars": 0, "max_chars": 1500, "usage_percent": 0})
             self.assertFalse(workspace.exists())
 
@@ -68,7 +73,7 @@ class PersonalAgentTests(unittest.TestCase):
                 check=False,
             )
         self.assertEqual(result.returncode, 0, msg=f"{result.stdout}\n{result.stderr}")
-        self.assertIn("PASS canary audit: 5/5 mutations detected", result.stdout)
+        self.assertIn("PASS canary audit: 6/6 mutations detected", result.stdout)
 
 
 if __name__ == "__main__":
