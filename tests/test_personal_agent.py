@@ -60,6 +60,60 @@ class PersonalAgentTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Quiet hours"):
                 heartbeat_preflight.preflight(workspace, datetime(2026, 12, 12), "24:00-07:00")
 
+    def test_preflight_require_workspace_detects_missing_and_linked_worktree(self) -> None:
+        script = str(REPO_ROOT / "scripts" / "heartbeat_preflight.py")
+        clean_env = {k: v for k, v in os.environ.items() if k != "IRIS_WORKSPACE_DIR"}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            workspace = root / "workspace"
+
+            missing = subprocess.run(
+                [sys.executable, script, "--workspace", str(workspace), "--now", "2026-12-14T09:00:00", "--require-workspace"],
+                env=clean_env,
+                capture_output=True,
+                encoding="utf-8",
+                check=False,
+            )
+            self.assertEqual(missing.returncode, 3)
+            self.assertIn("Workspace directory not found:", missing.stderr)
+            self.assertIn("bootstrap_workspace.py", missing.stderr)
+            self.assertFalse(workspace.exists())
+
+            (root / ".git").write_text("gitdir: /example/main/.git/worktrees/wt1\n", encoding="utf-8")
+            worktree_missing = subprocess.run(
+                [sys.executable, script, "--workspace", str(workspace), "--now", "2026-12-14T09:00:00", "--require-workspace"],
+                env=clean_env,
+                capture_output=True,
+                encoding="utf-8",
+                check=False,
+            )
+            self.assertEqual(worktree_missing.returncode, 3)
+            self.assertIn("linked git worktree", worktree_missing.stderr)
+            self.assertIn("defaultThreadEnvMode", worktree_missing.stderr)
+            self.assertFalse(workspace.exists())
+
+            workspace.mkdir()
+            worktree_empty = subprocess.run(
+                [sys.executable, script, "--workspace", str(workspace), "--now", "2026-12-14T09:00:00", "--require-workspace"],
+                env=clean_env,
+                capture_output=True,
+                encoding="utf-8",
+                check=False,
+            )
+            self.assertEqual(worktree_empty.returncode, 3)
+            self.assertIn("linked git worktree", worktree_empty.stderr)
+
+            (workspace / "ops").mkdir()
+            present = subprocess.run(
+                [sys.executable, script, "--workspace", str(workspace), "--now", "2026-12-14T09:00:00", "--require-workspace"],
+                env=clean_env,
+                capture_output=True,
+                encoding="utf-8",
+                check=False,
+            )
+            self.assertEqual(present.returncode, 0, msg=present.stderr)
+            self.assertIn('"morning_catchup_needed": true', present.stdout)
+
     def test_node_formal_verification(self) -> None:
         if shutil.which("node") is None and not os.environ.get("CI"):
             self.skipTest("node is not installed in local environment")

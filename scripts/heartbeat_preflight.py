@@ -7,6 +7,7 @@ import argparse
 import json
 import os
 import re
+import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -184,6 +185,14 @@ def preflight(
     }
 
 
+def is_git_worktree(repo_root: Path = REPO_ROOT) -> bool:
+    git_marker = repo_root / ".git"
+    try:
+        return git_marker.is_file() and git_marker.read_text(encoding="utf-8", errors="ignore").lstrip().startswith("gitdir:")
+    except OSError:
+        return False
+
+
 def resolve_default_workspace() -> Path:
     env_dir = os.environ.get("IRIS_WORKSPACE_DIR", "").strip()
     if env_dir:
@@ -197,7 +206,36 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--template-iris", default=None, help="Optional fallback IRIS.md template path (empty string disables fallback)")
     parser.add_argument("--now", help="ISO8601 time (without an offset, treated as local time)")
     parser.add_argument("--quiet-hours", default=DEFAULT_QUIET_HOURS, metavar="HH:MM-HH:MM")
+    parser.add_argument(
+        "--require-workspace",
+        action="store_true",
+        help="Fail with exit code 3 if the workspace directory is missing or an empty linked-worktree directory",
+    )
     args = parser.parse_args(argv)
+    if args.require_workspace:
+        workspace_abs = Path(os.path.abspath(args.workspace))
+        in_worktree = is_git_worktree(workspace_abs.parent)
+        workspace_missing = not args.workspace.is_dir()
+        empty_worktree_workspace = (
+            not workspace_missing
+            and in_worktree
+            and not os.environ.get("IRIS_WORKSPACE_DIR", "").strip()
+            and not any((args.workspace / marker).exists() for marker in ("IRIS.md", "memory", "ops"))
+        )
+        if workspace_missing or empty_worktree_workspace:
+            if in_worktree:
+                print(
+                    f"Workspace directory not found in linked git worktree: {workspace_abs}. "
+                    "Set the T3 project defaultThreadEnvMode to 'local' and run scheduled heartbeats on the root checkout.",
+                    file=sys.stderr,
+                )
+            else:
+                print(
+                    f"Workspace directory not found: {workspace_abs}. "
+                    "Run scripts/bootstrap_workspace.py on the root checkout before running heartbeat.",
+                    file=sys.stderr,
+                )
+            return 3
     try:
         now = datetime.now().astimezone()
         if args.now is not None:
