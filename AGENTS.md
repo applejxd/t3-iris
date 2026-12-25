@@ -28,7 +28,7 @@
 1. **他リポジトリのファイルを直接 `read` / `edit` / `bash`（`git -C` 等）で触らない**:
    - 対象プロジェクトの調査・実装・PR 提出・移行元スキャンは必ず `delegate_task` または常駐スレッドへの `t3_thread_send` で行う（`external_directory` 承認待ちによる 300 秒タイムアウト防止）。
 2. **メインスレッドの軽量維持（Head-of-Line Blocking 防止）**:
-   - 受付・横断ルーティング・状況集約に徹し、長尺の個別開発や承認待ち操作を抱え込まない。手段の使い分け（`delegate_task` / `t3_thread_send` / `t3_thread_launch` / `t3_thread_transfer`）は `dispatch` スキルに従う。
+   - Iris は横断受付・記憶・方針・朝刊、案件メインは Discovery・設計・発注・検収・PR、実装ワーカーは発注範囲内の実装と検証を担当する。判断回答とワーカー結果は案件メインへ直接返し、Iris を中継しない。役割・返信先・委譲手段は `dispatch` スキルに従う。隔離強制と判断フォーム経路の切替は Stage 4 の検収・有効化まで行わない。
    - 稼働中（`running`）の常駐スレッドへ別件を送るときは**必ず `mode: "queue"`** を使う（`steer` は利用者明示時のみ）。依頼文末尾には返信ループ防止契約を明記する。
 3. **子スレッドの詰まり検知**:
    - 新規 worktree の子スレッドは `t3_thread_read` と `t3_pending_request(action="list")` で `pendingRequestCount` を確認し、Pi project trust で止まっていれば `Trust parent folder` 選択を案内する。
