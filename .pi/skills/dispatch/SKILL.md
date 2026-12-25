@@ -1,9 +1,11 @@
 ---
 name: dispatch
-description: 他プロジェクト・別ホストへタスクを委譲・切り出し（delegate_task / 常駐スレッドへの t3_thread_send / 直列ブロック防止の t3_thread_launch）するときの標準ブリーフ作成・割り込み防止・ops/active-missions.md 記録手順。複数リポジトリに跨る実装・調査・リリース指揮で使う。
+description: 案件メインと実装ワーカーへの作業分担、Discovery（設計前の観測）、fixture とテストを使った発注、判断・結果の返信先の固定に使う。他プロジェクト・別ホストへの委譲、スレッド切り出し、実装・リリース指揮も対象。定時点検や台帳の棚卸しだけなら heartbeat / fleet-sync を使う。
 ---
 
 # Dispatch（タスク委譲・割り込み防止・台帳記録）
+
+設計から検収までを引き渡す案件は、まず [三層の役割・Discovery・隔離発注の判定](references/project-delivery.md) と [返信先契約](references/reply-contract.md) を読む。判断を HTML で提示する場合は [現行フォームと将来の切替・切り戻し](references/decision-transport.md) を確認する。Stage 1C では隔離強制・フォーム経路とも有効化しない。
 
 ## 1. 手段の選択・直列ブロック（Head-of-Line Blocking）防止・`steer` 割り込み防止
 
@@ -23,7 +25,7 @@ Iris のメインスレッド自身で個別プロジェクトの長尺対話・
    - **非対話委譲での外部パス引数回避**: `bash` のコマンド引数に作業ツリー外の絶対パス（リモート側パス表記を含む）を直接渡すと `external_directory` 承認待ちで 300 秒タイムアウトしやすいため、対象リポジトリの設定（`mise.local.toml` や環境設定等）経由に寄せ、外部パスの存在確認も `bash` ではなく `ls` / `read` を使う。
 3. **検証コマンド**: 完了前に必ず通すべきテスト・lint・ビルド
 4. **独立監査の要否**: 挙動・設計・互換性変更がある場合の読み取り専用 `reviewer` 要件
-5. **返信契約（`t3_thread_send` 利用時・無限ループ防止）**:
+5. **返信契約（`t3_thread_send` 利用時・無限ループ防止）**: 案件の発注では上記の返信先契約に従い、以下の報告にも `taskId` / `parentTaskId` / `decisionId` / `designRevision` を添える。
    > 完了・承認待ち停止・失敗時は、親スレッド `<自分の threadId>`（別環境なら `environmentId: "<自分の environmentId>"`、`mode: "queue"`）へ `t3_thread_send` で【結論 / 変更ファイル・SHA / 検証結果 / 残課題】を 1 回だけ返信して終了せよ。親側はこの完了報告に対して自動返信しない（往復ループ禁止）。
 
 ## 3. コンテキスト圧縮対策

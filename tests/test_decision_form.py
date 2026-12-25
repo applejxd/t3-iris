@@ -52,6 +52,25 @@ def _sample_spec() -> dict:
     }
 
 
+class DecisionFormTransportCompatibilityTests(unittest.TestCase):
+    def test_render_cli_transport_default_and_explicit_overrides(self) -> None:
+        cases = (
+            ([], "t3_send"),
+            (["--transport", "t3_send"], "t3_send"),
+            (["--transport", "http"], "http"),
+        )
+        for args, expected in cases:
+            with self.subTest(args=args):
+                result = subprocess.run(
+                    [sys.executable, str(REPO_ROOT / "scripts" / "decision_form.py"),
+                     "render", "--spec", "-", "--token", "fixture-token", *args],
+                    input=json.dumps(_sample_spec()), capture_output=True,
+                    encoding="utf-8", timeout=30, check=True,
+                )
+                self.assertIn(f'"transport": "{expected}"', result.stdout)
+                self.assertEqual("fixture-token" in result.stdout, expected == "http")
+
+
 class DecisionFormFormalAndUnitTests(unittest.TestCase):
     def test_exhaustive_http_gate_decision_table(self) -> None:
         """L1 Exhaustive decision-table verification across all 77,760 HTTP gate input combinations."""
