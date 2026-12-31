@@ -18,6 +18,10 @@ Iris のメインスレッド自身で個別プロジェクトの長尺対話・
 | 同一スレッド内で複数の相談テーマが混線し、会話履歴ごと別レーンへ分岐したい場合 | `t3_thread_transfer` (`action: "fork"`, `title` 明示) | 分岐スレッドの `link` を `workspace/ops/active-missions.md` に記録し、利用者にそのまま提示 |
 | ① 同一環境内の別プロジェクトで稼働・待機スレッドが無く `delegate_task` で対象を指定できない場合<br>② 複数ターンの対話・実装・実機検証を伴う中長期案件が並行進行している場合<br>③ 同一プロジェクトで独立した重い作業が並行し `queue` では直列待ちになる場合<br>④ 利用者から新規スレッド作成を明示依頼された場合 | `t3_thread_launch` (`workspaceStrategy` 明示: 単一書き手なら `root`、並行書き手なら `worktree`) | 確定済みの前提・制約・禁止事項を初期プロンプトで引き継ぎ、`workspace/ops/active-missions.md` に記録して利用者に `link` をそのまま提示 |
 
+### 常駐・複数ターンスレッドの待ち方
+
+`t3_thread_send` / `t3_thread_launch` したスレッドの 2 ターン目以降の完了や権限・質問待ちは、`t3_thread_read` を繰り返さず [thread-watch](../thread-watch/SKILL.md)（LLM トークン 0 の監視）で待つ。単発の `delegate_task` は親へ自動通知されるため対象外。
+
 ### 別環境への委譲スレッドの命名と片付け
 
 Linked Environment への `delegate_task` は委譲先の一覧に `delegatedFrom` 付きのトップレベルスレッドとして表示される。人との対話スレッドと区別するため、発注時の `title` の先頭に `[委譲] `（末尾に半角空白）を付ける。
