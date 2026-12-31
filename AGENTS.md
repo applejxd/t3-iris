@@ -32,6 +32,7 @@
    - 稼働中（`running`）の常駐スレッドへ別件を送るときは**必ず `mode: "queue"`** を使う（`steer` は利用者明示時のみ）。依頼文末尾には返信ループ防止契約を明記する。
 3. **子スレッドの詰まり検知**:
    - 新規 worktree の子スレッドは `t3_thread_read` と `t3_pending_request(action="list")` で `pendingRequestCount` を確認し、Pi project trust で止まっていれば `Trust parent folder` 選択を案内する。
+   - 独立スレッド（`t3_thread_launch`）の稼働中は `thread-watch` で 0 トークン監視する。`ask`（`pending_request`）は代理承認（Yes）せず、同スキルのトリアージに従う（応答・停止は自分が発注した実行の待ちと確認できた場合だけ。人間判断が必要な待ちを優先して 1 行で案内し、それ以外の不要な外パス参照・代替可能な操作は即 `No`・停止で安全な代替へ切り替える）。
 4. **圧縮耐性**:
    - 新規依頼・保留案件は `workspace/ops/active-missions.md` または `personal_followup` へ即記録する。画像添付は 1 枚ずつ `read` して確認できた事実だけを `workspace/notes/` に書き起こす（推測補完禁止）。
 
