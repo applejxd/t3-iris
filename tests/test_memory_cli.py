@@ -473,6 +473,8 @@ class MemoryCliTests(unittest.TestCase):
         try:
             os.symlink(target, link, target_is_directory=target.is_dir())
         except OSError as exc:
+            if os.environ.get("CI"):
+                raise  # CI has to exercise the link guards; a green run must not hide a skip.
             self.skipTest(f"symbolic links are not available: {exc}")
 
     def test_refuses_memory_files_that_are_links(self) -> None:
