@@ -30,7 +30,7 @@ python3 scripts/bootstrap_workspace.py
 py -3 scripts/bootstrap_workspace.py
 ```
 
-1. T3 Code で `t3-iris` フォルダをプロジェクト登録し、**プロジェクト設定の `defaultThreadEnvMode` を `local`（本体 checkout）に設定**したうえでスレッドを開き `/trust` で信頼します（`.pi/settings.json` 同梱済みのため `workspace/skills/` 配下の拠点専用スキルもそのまま自動認識されます。worktree 既定のままだと定期タスクの初回スレッドが worktree 側で起動し、Git 管理外の本体 `workspace/` を参照できません）。
+1. T3 Code で `t3-iris` フォルダをプロジェクト登録し、プロジェクト設定の `defaultThreadEnvMode` を `local`（本体 checkout）に設定したうえでスレッドを開き `/trust` で信頼します（`.pi/settings.json` 同梱済みのため `workspace/skills/` 配下の拠点専用スキルもそのまま自動認識されます。Git 管理外の `workspace/` は本体 checkout に置かれるため、運用スレッドは worktree ではなく本体 checkout で実行します）。
 2. `workspace/IRIS.md` を自宅用（親しみやすいバディ相棒など）または会社用（落ち着いた業務参謀）に合わせて好みに編集します。
 3. 「環境を同期して」と指示すると、`fleet-sync` スキルが現拠点の `workspace/registry/` を自動構築します。
 
@@ -71,7 +71,7 @@ python3 scripts/update_iris.py
 
 ### 共通トリガー（各 3 行）
 
-T3 の `schedule_task` を人間承認のもと設定します（拠点 ID や詳細手順は埋め込まず `workspace/routines/` へ分離。必ず `defaultThreadEnvMode: "local"` 設定後に作成し、本体 checkout 上で `workspace/` を直接参照できるようにします）。
+T3 の `schedule_task` を人間承認のもと設定します（拠点 ID や詳細手順は埋め込まず `workspace/routines/` へ分離）。なお、T3 Code の MCP `schedule_task` は未バインド（`bindToCurrentThread: false`）作成時に `defaultThreadEnvMode` を参照せず `worktree` になるため（[pingdotgg/t3code#32491](https://github.com/pingdotgg/t3code/issues/32491)、未指定は自プロジェクトなら現在のスレッドにバインド）、本体 checkout 上の `workspace/` を参照するには **①本体 root checkout で定期実行専用の空スレッドを先に作り、そのスレッド上で `bindToCurrentThread: true`・`freshSession: true` で登録する** か、**②未バインドのタスクなら、T3 の Settings → Scheduled Tasks UI で Workspace を「Use the project checkout」へ設定する** 運用にしてください。worktree のスレッドにバインド済みのタスクはそのスレッドの checkout で実行されるため、①の本体 checkout の専用スレッドへ紐づけ直します。
 
 **朝刊（目安: ローカル 09:00）**
 ```text

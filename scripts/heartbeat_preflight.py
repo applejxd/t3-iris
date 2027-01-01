@@ -226,7 +226,8 @@ def main(argv: list[str] | None = None) -> int:
             if in_worktree:
                 print(
                     f"Workspace directory not found in linked git worktree: {workspace_abs}. "
-                    "Set the T3 project defaultThreadEnvMode to 'local' and run scheduled heartbeats on the root checkout.",
+                    "Bind the scheduled heartbeat to a root-checkout thread (bindToCurrentThread: true, freshSession: true) "
+                    "or, only if the task is unbound, set its Workspace to 'Use the project checkout' in T3 Settings.",
                     file=sys.stderr,
                 )
             else:
