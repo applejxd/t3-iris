@@ -89,7 +89,7 @@ class PersonalAgentTests(unittest.TestCase):
             )
             self.assertEqual(worktree_missing.returncode, 3)
             self.assertIn("linked git worktree", worktree_missing.stderr)
-            self.assertIn("defaultThreadEnvMode", worktree_missing.stderr)
+            self.assertIn("root-checkout thread", worktree_missing.stderr)
             self.assertFalse(workspace.exists())
 
             workspace.mkdir()
