@@ -160,6 +160,9 @@ def preflight(
     quiet_hours: str = DEFAULT_QUIET_HOURS,
     template_file: Path | None = DEFAULT_IRIS_TEMPLATE,
 ) -> dict:
+    # memory_cli は本モジュールの定数だけを使うため、集計モジュールへの依存はここに閉じる。
+    from friction_snapshot import read_workspace as read_friction_workspace
+
     match = QUIET_HOURS_PATTERN.fullmatch(quiet_hours)
     if not match:
         raise ValueError("Quiet hours must use HH:MM-HH:MM.")
@@ -170,7 +173,7 @@ def preflight(
     state = heartbeat_state(workspace / "ops" / "heartbeat-state.json")
     morning = state["runs"].get("morning")
     morning_date = morning.get("date") if isinstance(morning, dict) else None
-    return {
+    result = {
         "now_local": now_local,
         "quiet_hours": quiet,
         "morning_catchup_needed": now.hour >= 9 and morning_date != now_local[:10],
@@ -183,6 +186,10 @@ def preflight(
         "due_followups": due_followups(workspace / "ops" / "followups.md", now_local),
         "heartbeat_state": state,
     }
+    friction = read_friction_workspace(workspace, now)
+    if friction is not None:
+        result["friction"] = friction
+    return result
 
 
 def is_git_worktree(repo_root: Path = REPO_ROOT) -> bool:
