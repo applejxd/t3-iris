@@ -15,7 +15,7 @@ GitHub Public で共有できるクリーンな実行器（`t3-iris` 本体）�
 | **共有器（Public）** | リポジトリ本体（Git 管理） | スリムな `AGENTS.md`・Pi 拡張・汎用スキル・`templates/`・安全な補助スクリプト。拠点情報・個人情報・暗号文は一切入れない（`scripts/check_no_site_data.py`＋CI で機械検査）。 |
 | **人格・EQ（1 枚）** | `workspace/IRIS.md`（gitignored） | 拠点ごとの相棒の立ち位置・距離感・口調・EQ ルール。**人間所有の Read-Only**（Pi ツール層ガードで `write`/`edit` による直接編集をブロック）。未作成時は `templates/IRIS.md` を読み取り専用フォールバック。 |
 | **記憶・目標** | `workspace/memory/{USER,MEMORY}.md` | 査読済みの利用者プロフィール・関心事/目標・運用教訓。`personal_memory` で文字数上限・`§` 区切り・アトミック保存を強制。外部由来は `candidates.md` へ検疫。 |
-| **拠点専用拡張（Drop-in）** | `workspace/skills/`, `workspace/routines/`, `.pi/mcp.json` | 会社専用の M365 スキルや自宅固有の朝刊ルーチンをすべて gitignored 側へ隔離。本体を 1 行も編集せず全環境で `git pull --ff-only` 追随できる。 |
+| **拠点専用拡張（Drop-in）** | `workspace/skills/`, `workspace/routines/`, `.pi/mcp.json` | 会社専用の M365 スキルや自宅固有の朝刊ルーチンをすべて gitignored 側へ隔離。本体を 1 行も編集せず全環境で `scripts/update_iris.py` により fast-forward 追随できる。 |
 
 worktree 分離時や別フォルダ保管時は環境変数 **`IRIS_WORKSPACE_DIR`** を設定すると、パーソナルエージェント拡張・`heartbeat_preflight.py`・`bootstrap_workspace.py`・`decision_form.py` が指定先を参照します（`.pi/settings.json` の `../workspace/skills` 等、相対固定パスの参照は既定の `./workspace` または symlink / junction 配置を前提とします）。
 
@@ -39,14 +39,20 @@ py -3 scripts/bootstrap_workspace.py
 ### 全環境共通の upstream 追随（競合ゼロ・1 コマンド）
 
 ```sh
-# 読み取り専用の更新確認
+# Linux / WSL / macOS（Windows は python3 を py -3 に置き換える）
+# dry-run: fetch して取り込み予定のコミット・ファイルと停止理由を表示（作業ツリーは変更しない）
 python3 scripts/update_iris.py --check
 
-# 安全更新（未コミットがあれば停止 → git pull --ff-only → 新テンプレ非上書き展開）
+# 安全更新: fetch → 状態検査 → fast-forward → 新テンプレ非上書き展開 → ヘルスチェック
 python3 scripts/update_iris.py
 ```
 
-`.pi/` 配下に更新が入った場合は、セッション上で `/reload` を実行して反映します（記憶・`IRIS.md` 反映は `/personal-reload`）。
+- 対象は `main` だけです。未コミット変更・非 `main`・detached HEAD・分岐（diverged）・upstream が `workspace/` 配下を追跡する場合・ignored なローカルファイルを上書きする場合は何も変更せず停止し、出力の `detail`（理由）と `next`（最小コマンド）を示します。`stash`・`reset`・`rebase`・ブランチ切替は自動実行しません。
+- 更新後に `check_no_site_data.py` と `memory_cli.py list`（読み取り専用）を実行します。失敗しても取り込んだ更新は戻しません。
+- `--check` は、ignored なローカルファイルとの衝突だけは予測できません（実行時に `merge_blocked` で停止します）。
+- 終了コード: `0` 最新・更新成功（`--check` では適用に進める状態）、`2` 安全に停止（人の対応待ち）、`1` エラー（通信・適用の中断 `partial_update`・テンプレ展開・ヘルスチェック）。
+
+`AGENTS.md` や `.pi/` 配下に更新が入った場合（`reload_recommended`）は、セッション上で `/reload` を実行して反映します（記憶・`IRIS.md` 反映は `/personal-reload`）。
 
 ### 自宅と会社での個人状態（`workspace/`）の持ち方
 
