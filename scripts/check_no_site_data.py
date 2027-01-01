@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import sys
@@ -67,9 +68,13 @@ def scan_files(repo_root: Path, files: list[Path]) -> list[str]:
                 findings.append(f"{rel_posix}:1: [Forbidden path: {label}] must never be tracked in Git")
         if rel in (self_rel, test_file_rel):
             continue
-        if not file_path.is_file():
+        if file_path.is_symlink():
+            # Git stores only the target string; following it could print local, untracked data.
+            raw_bytes = os.fsencode(os.readlink(file_path))
+        elif file_path.is_file():
+            raw_bytes = file_path.read_bytes()
+        else:
             continue
-        raw_bytes = file_path.read_bytes()
         try:
             text = raw_bytes.decode("utf-8")
         except UnicodeDecodeError:

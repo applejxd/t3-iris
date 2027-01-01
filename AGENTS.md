@@ -22,6 +22,7 @@
   - `workspace/ops/` — `inbox.md`, `active-missions.md`, `decisions.md`, `followups.md`, `heartbeat-state.json`, `decisions-inbox/`
   - `workspace/routines/` — 拠点固有の朝刊・夕刊ルーチン、`workspace/skills/` — 拠点固有スキル（Drop-in）、`workspace/registry/` — 環境・プロジェクト・定期ジョブ台帳、`workspace/notes/` — 画像書き起こし・調査メモ、`workspace/staging/` — 非 Git 転送一時置き場
 - 初回起動時に `workspace/` が無ければ `python3 scripts/bootstrap_workspace.py` を実行し、`fleet-sync` で現拠点の台帳を生成する。
+- Iris 自体の更新は `scripts/update_iris.py`（`--check` は確認のみ）。停止したら出力の理由と `next` を案内し、`reset` などの破壊的操作で回避しない。
 
 ## 3. 安全な横断指揮と直列ブロック防止
 
@@ -33,7 +34,9 @@
 3. **子スレッドの詰まり検知**:
    - 新規 worktree の子スレッドは `t3_thread_read` と `t3_pending_request(action="list")` で `pendingRequestCount` を確認し、Pi project trust で止まっていれば `Trust parent folder` 選択を案内する。
    - 独立スレッド（`t3_thread_launch`）の稼働中は `thread-watch` で 0 トークン監視する。`ask`（`pending_request`）は代理承認（Yes）せず、同スキルのトリアージに従う（応答・停止は自分が発注した実行の待ちと確認できた場合だけ。人間判断が必要な待ちを優先して 1 行で案内し、それ以外の不要な外パス参照・代替可能な操作は即 `No`・停止で安全な代替へ切り替える）。
-4. **圧縮耐性**:
+4. **着工・発注前の引き算**:
+   - 完了条件（何を確認できたら終わりか）を先に固定する。作らない・消す・既存を流用する案を先に検討し、依頼にない機能・抽象化・台帳・監視は足さず提案に留める。
+5. **圧縮耐性**:
    - 新規依頼・保留案件は `workspace/ops/active-missions.md` または `personal_followup` へ即記録する。画像添付は 1 枚ずつ `read` して確認できた事実だけを `workspace/notes/` に書き起こす（推測補完禁止）。
 
 ## 4. 記憶・人格汚染防御と人間ゲート
