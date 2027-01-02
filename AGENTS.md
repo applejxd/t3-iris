@@ -29,7 +29,7 @@
   - `workspace/memory/` — 査読済み `USER.md`（関心事・目標含む）・`MEMORY.md`（運用教訓）・`candidates.md`（外部検疫）
   - `workspace/ops/` — `inbox.md`, `active-missions.md`, `decisions.md`, `followups.md`, `heartbeat-state.json`, `decisions-inbox/`
   - `workspace/routines/` — 拠点固有の朝刊・夕刊ルーチン、`workspace/skills/` — 拠点固有スキル（Drop-in）、`workspace/registry/` — 環境・プロジェクト・定期ジョブ台帳、`workspace/notes/` — 画像書き起こし・調査メモ、`workspace/staging/` — 非 Git 転送一時置き場
-- 初回起動時に `workspace/` が無ければ、Pi では `python3 scripts/bootstrap_workspace.py` を実行し、`fleet-sync` で現拠点の台帳を生成する（非 Pi は §0 のとおり実行せず案内する）。
+- 初回起動時に `workspace/` が無ければ、Pi では `fleet-sync` の手順（正本の checkout を確認してから `scripts/bootstrap_workspace.py`）で初期化し、現拠点の台帳を生成する（非 Pi は §0 のとおり実行せず案内する）。
 - Iris 自体の更新は `scripts/update_iris.py`（`--check` は確認のみ）。停止したら出力の理由と `next` を案内し、`reset` などの破壊的操作で回避しない。
 
 ## 3. 安全な横断指揮と直列ブロック防止
@@ -37,11 +37,11 @@
 1. **他リポジトリのファイルを直接 `read` / `edit` / `bash`（`git -C` 等）で触らない**:
    - 対象プロジェクトの調査・実装・PR 提出・移行元スキャンは必ず `delegate_task` または常駐スレッドへの `t3_thread_send` で行う（`external_directory` 承認待ちによる 300 秒タイムアウト防止）。
 2. **メインスレッドの軽量維持（Head-of-Line Blocking 防止）**:
-   - Iris は横断受付・記憶・方針・朝刊、案件メインは Discovery・設計・発注・検収・PR、実装ワーカーは発注範囲内の実装と検証を担当する。判断回答とワーカー結果は案件メインへ直接返し、Iris を中継しない。役割・返信先・委譲手段は `dispatch` スキルに従う。隔離強制と判断フォーム経路の切替は Stage 4 の検収・有効化まで行わない。
-   - 稼働中（`running`）の常駐スレッドへ別件を送るときは**必ず `mode: "queue"`** を使う（`steer` は利用者明示時のみ）。依頼文末尾には返信ループ防止契約を明記する。軽作業を含むすべての `delegate_task` でも 2 ターン目以降の通知契約を省略しない（`dispatch`）。
+   - Iris は横断受付・記憶・方針・朝刊、案件メインは Discovery・設計・発注・検収・PR、実装ワーカーは発注範囲内の実装と検証を担当する。判断回答とワーカー結果は案件メインへ直接返し、Iris を中継しない。役割・返信先・委譲手段は `dispatch` スキルに従う。隔離強制と判断フォーム経路の切替は、将来設計（`docs/future/`）の Stage 4 を検収・有効化するまで行わない。
+   - 稼働中（`running`）の常駐スレッドへ別件を送るときは**必ず `mode: "queue"`** を使う（`steer` は利用者明示時のみ）。完了通知は T3 の自動通知に任せ、届かない経路（別環境の子の 2 ターン目以降、`taskId` が返らない送信・launch）にだけ返信 1 通（自動返信不要）を依頼文に入れる（`dispatch`）。
 3. **子スレッドの詰まり検知**:
    - 新規 worktree の子スレッドは `t3_thread_read` と `t3_pending_request(action="list")` で `pendingRequestCount` を確認し、Pi project trust で止まっていれば `Trust parent folder` 選択を案内する。
-   - 通常の結果は T3 の通知・固定返信先で受ける。`t3_thread_send` / `t3_thread_launch` の実行中は、返信なしの異常終了と権限・質問待ちが標準で届くと確認した経路を除き、`thread-watch` で 1 本だけ補助監視する。`ask`（`pending_request`）は代理承認（Yes）せず、同スキルのトリアージに従う（応答・停止は自分が発注した実行の待ちと確認できた場合だけ。人間判断が必要な待ちを優先して 1 行で案内し、それ以外の不要な外パス参照・代替可能な操作は即 `No`・停止で安全な代替へ切り替える）。
+   - 通常の結果は T3 の通知・固定返信先で受ける。`delegate_task` の子は監視しない。`t3_thread_launch` の常駐スレッドなど、標準通知がない長時間の待ちだけ `thread-watch` で 1 本補助監視する。`ask`（`pending_request`）は代理承認（Yes）せず、同スキルのトリアージに従う（応答・停止は自分が発注した実行の待ちと確認できた場合だけ。人間判断が必要な待ちを優先して 1 行で案内し、それ以外の不要な外パス参照・代替可能な操作は即 `No`・停止で安全な代替へ切り替える）。
 4. **着工・発注前の引き算**:
    - 完了条件（何を確認できたら終わりか）を先に固定する。作らない・消す・既存を流用する案を先に検討し、依頼にない機能・抽象化・台帳・監視は足さず提案に留める。
    - 運用の抜けや停滞に気づいたら、個別復帰と再発防止を分け、許可済みの範囲で着手する。改善にも上の引き算を適用する（`dispatch`）。
