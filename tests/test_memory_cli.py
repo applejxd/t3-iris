@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import random
@@ -16,6 +17,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 import heartbeat_preflight  # noqa: E402
+import iris_state  # noqa: E402
 import memory_cli  # noqa: E402
 
 SCRIPT = str(REPO_ROOT / "scripts" / "memory_cli.py")
@@ -204,7 +206,11 @@ class ExtensionCompatibilityTests(unittest.TestCase):
         }
         for name, mutant in mutants.items():
             with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
-                with mock.patch.object(memory_cli, name, mutant):
+                # Replace every production binding: entry cleaning and parsing live in iris_state.
+                patches = [mock.patch.object(module, name, mutant) for module in (memory_cli, iris_state) if hasattr(module, name)]
+                with contextlib.ExitStack() as stack:
+                    for patch in patches:
+                        stack.enter_context(patch)
                     actual, expected = differential(Path(tmp).resolve(), scenarios(120))
                 self.assertNotEqual(actual, expected)
 
@@ -216,6 +222,7 @@ class ExtensionCompatibilityTests(unittest.TestCase):
             ("content", "a\n§\nb"), ("content", ""), ("extra", float("nan")),
         ):
             cases[f"{key}={value!r}"[:40]] = {**record, key: value}
+        cases["huge-integer"] = json.dumps(record)[:-1] + ', "huge": ' + "9" * 5000 + "}"
         script = (
             f"import {{ listCandidates }} from {json.dumps(CORE.as_uri())};\n"
             "try { listCandidates(process.argv[2]); console.log('valid'); } catch { console.log('invalid'); }\n"
@@ -227,7 +234,8 @@ class ExtensionCompatibilityTests(unittest.TestCase):
             for name, data in cases.items():
                 with self.subTest(name):
                     (root / "memory" / "candidates.md").write_text(
-                        f"<!-- CANDIDATES -->\r\n- [cand-0001] {json.dumps(data)}\r\n", encoding="utf-8", newline="",
+                        f"<!-- CANDIDATES -->\r\n- [cand-0001] {data if isinstance(data, str) else json.dumps(data)}\r\n",
+                        encoding="utf-8", newline="",
                     )
                     expected = subprocess.run(
                         ["node", str(driver), str(root)], capture_output=True, encoding="utf-8", check=True,
@@ -238,7 +246,7 @@ class ExtensionCompatibilityTests(unittest.TestCase):
                     except ValueError:
                         actual = "invalid"
                     self.assertEqual(actual, expected)
-                    self.assertEqual(actual, "valid" if name == "valid" else "invalid")
+                    self.assertEqual(actual, "valid" if name in ("valid", "huge-integer") else "invalid")
 
 
 class MemoryCliTests(unittest.TestCase):
@@ -263,10 +271,14 @@ class MemoryCliTests(unittest.TestCase):
         return json.loads(proc.stdout) if proc.stdout.startswith("{") else proc.stderr
 
     def snapshot(self) -> dict[str, bytes]:
-        return {
+        files = {
             path.relative_to(self.workspace).as_posix(): path.read_bytes()
             for path in self.workspace.rglob("*") if path.is_file()
         }
+        # The empty inter-process lock file is not state; one with content stays and fails the comparison.
+        if files.get(".iris-state.lock") == b"":
+            del files[".iris-state.lock"]
+        return files
 
     def test_propose_list_promote_reject_apply_remove_flow(self) -> None:
         before = self.snapshot()
