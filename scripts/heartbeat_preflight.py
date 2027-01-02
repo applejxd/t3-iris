@@ -11,31 +11,24 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-IRIS_MAX_CHARS = 1000
-USER_MAX_CHARS = 1500
-MEMORY_MAX_CHARS = 2500
-CANDIDATE_MAX_CHARS = 2000
-CANDIDATE_SOURCE_MAX_CHARS = 200
-MAX_CANDIDATES = 50
+from iris_state import (
+    IRIS_MAX_CHARS,
+    MEMORY_MAX_CHARS,
+    REPO_ROOT,
+    SEPARATOR,
+    USER_MAX_CHARS,
+    configured_workspace,
+    is_due,
+    parse_candidates,
+    parse_followups,
+    read_text,
+    split_entries,
+    trim,
+)
+
 DEFAULT_QUIET_HOURS = "23:00-07:00"
-SEPARATOR = "\n§\n"
-REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_IRIS_TEMPLATE = REPO_ROOT / "templates" / "IRIS.md"
-# ECMAScript String.trim() whitespace, not Python's broader str.strip() default.
-JS_WHITESPACE = "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
-DUE_PATTERN = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}(?: [0-9]{2}:[0-9]{2})?")
 QUIET_HOURS_PATTERN = re.compile(r"((?:[01][0-9]|2[0-3]):[0-5][0-9])-((?:[01][0-9]|2[0-3]):[0-5][0-9])")
-
-
-def trim(text: str) -> str:
-    return text.strip(JS_WHITESPACE)
-
-
-def read_text(file: Path) -> str:
-    try:
-        return file.read_text(encoding="utf-8")
-    except FileNotFoundError:
-        return ""
 
 
 def body(text: str, marker: str) -> str:
@@ -43,7 +36,7 @@ def body(text: str, marker: str) -> str:
 
 
 def memory_status(file: Path, max_chars: int) -> dict[str, int]:
-    entries = [entry for part in body(read_text(file), "<!-- ENTRIES -->").split(SEPARATOR) if (entry := trim(part))]
+    entries = split_entries(body(read_text(file), "<!-- ENTRIES -->"))
     used = len(SEPARATOR.join(entries))
     return {
         "entries": len(entries),
@@ -53,70 +46,13 @@ def memory_status(file: Path, max_chars: int) -> dict[str, int]:
     }
 
 
-def valid_due(due: object) -> bool:
-    if not isinstance(due, str) or not DUE_PATTERN.fullmatch(due):
-        return False
-    try:
-        datetime.fromisoformat(due)
-    except ValueError:
-        return False
-    return True
-
-
 def pending_candidates(file: Path) -> int:
-    seen: set[str] = set()
-    for line in body(read_text(file), "<!-- CANDIDATES -->").split("\n"):
-        if not trim(line):
-            continue
-        match = re.fullmatch(r"- \[(cand-[0-9a-f]{4,6})\] (.+)", trim(line))
-        if not match or match[1] in seen:
-            raise ValueError("Invalid candidate record.")
-        record = json.loads(match[2])
-        created = record.get("created")
-        content = record.get("content")
-        source = record.get("source")
-        if (
-            record.get("target") not in ("user", "memory")
-            or not isinstance(source, str) or len(source) > CANDIDATE_SOURCE_MAX_CHARS
-            or not isinstance(created, str) or len(created) != 16 or created[10] != "T"
-            or not valid_due(created.replace("T", " "))
-            or not isinstance(content, str) or not content or len(content) > CANDIDATE_MAX_CHARS
-            or re.search(r"(?:^|\n)§(?:\n|$)|[\ud800-\udfff]", content)
-        ):
-            raise ValueError("Invalid candidate record.")
-        seen.add(match[1])
-    if len(seen) > MAX_CANDIDATES:
-        raise ValueError("Too many candidate records.")
-    return len(seen)
+    return len(parse_candidates(read_text(file))[1])
 
 
 def due_followups(file: Path, now_local: str) -> list[dict[str, str]]:
-    text = trim(body(read_text(file), "<!-- FOLLOWUPS_JSONL -->"))
-    if not text:
-        return []
-    lines = text.split("\n")
-    if len(lines) < 2 or lines[0] != "```jsonl" or lines[-1] != "```":
-        raise ValueError("Invalid follow-up ledger fence.")
-    seen: set[str] = set()
-    result = []
     now_minute = now_local[:16].replace("T", " ")
-    for line in lines[1:-1]:
-        if not trim(line):
-            continue
-        record = json.loads(line)
-        item = {key: record.get(key, "" if key in ("thread_link", "note") else None)
-                for key in ("id", "status", "due", "title", "thread_link", "note")}
-        if (
-            any(not isinstance(value, str) for value in item.values())
-            or not re.fullmatch(r"fu-(?:[0-9]{1,6}|[0-9a-f]{6})", item["id"])
-            or item["id"] in seen or item["status"] not in ("open", "done", "cancelled")
-            or not valid_due(item["due"]) or not trim(item["title"])
-        ):
-            raise ValueError("Invalid follow-up record.")
-        seen.add(item["id"])
-        if item["status"] == "open" and item["due"] <= now_minute:
-            result.append(item)
-    return result
+    return [record for record in parse_followups(read_text(file))[1] if is_due(record, now_minute)]
 
 
 def heartbeat_state(file: Path) -> dict:
@@ -160,7 +96,7 @@ def preflight(
     quiet_hours: str = DEFAULT_QUIET_HOURS,
     template_file: Path | None = DEFAULT_IRIS_TEMPLATE,
 ) -> dict:
-    # memory_cli は本モジュールの定数だけを使うため、集計モジュールへの依存はここに閉じる。
+    # 集計モジュールは preflight だけが使うため、依存はここに閉じる。
     from friction_snapshot import read_workspace as read_friction_workspace
 
     match = QUIET_HOURS_PATTERN.fullmatch(quiet_hours)
@@ -201,10 +137,7 @@ def is_git_worktree(repo_root: Path = REPO_ROOT) -> bool:
 
 
 def resolve_default_workspace() -> Path:
-    env_dir = os.environ.get("IRIS_WORKSPACE_DIR", "").strip()
-    if env_dir:
-        return Path(env_dir).resolve()
-    return REPO_ROOT / "workspace"
+    return configured_workspace() or REPO_ROOT / "workspace"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -226,7 +159,7 @@ def main(argv: list[str] | None = None) -> int:
         empty_worktree_workspace = (
             not workspace_missing
             and in_worktree
-            and not os.environ.get("IRIS_WORKSPACE_DIR", "").strip()
+            and not configured_workspace()
             and not any((args.workspace / marker).exists() for marker in ("IRIS.md", "memory", "ops"))
         )
         if workspace_missing or empty_worktree_workspace:

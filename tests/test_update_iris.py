@@ -21,6 +21,7 @@ SCRIPTS = (
     "bootstrap_workspace.py",
     "check_no_site_data.py",
     "heartbeat_preflight.py",
+    "iris_state.py",
     "memory_cli.py",
     "update_iris.py",
 )

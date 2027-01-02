@@ -66,6 +66,7 @@ python3 scripts/update_iris.py
 - `/personal-status`: ディスク上の最新状態を確認
 - `/personal-reload`: Frozen Snapshot を再構築
 - CLI 状態確認: `python3 scripts/heartbeat_preflight.py`（Windows は `py -3`）
+- Pi 以外のハーネス: 記憶は `scripts/memory_cli.py`、期日付きフォローアップは `scripts/followup_cli.py`（`list` / `add` / `complete` / `cancel` / `reschedule`。`list` 以外は信頼済みターンで `--trusted`）。同じ OS・ローカルディスク上の CLI 同士の書き込みは `workspace/.iris-state.lock` で直列化します（削除しないでください）。Pi 拡張はこのロックを取らず、Windows と WSL の間やネットワーク共有では排他されないため、それらから同じ `workspace/` へ同時に書き込まないでください。`workspace/` を Git 同期している場合は、既存の `workspace/.gitignore` に `.iris-state.lock` を追加してください。
 - **非信頼ターン防御**: `<webhook-data-...>` / `[UNTRUSTED_EVENT]` を検知すると、`tool_call` ゲートが **Default-Deny Allowlist** に切り替わり、読み取りツールと `personal_memory(action="propose")` 以外の書き込み・シェル・送信系 MCP ツールを全遮断します。
 - **信頼ターン保護**: Pi ツール層ガード（`evaluateMemoryGate`）で `workspace/IRIS.md`, `workspace/memory/USER.md`, `workspace/memory/MEMORY.md` への `write` / `edit` ツール直接編集（symlink / Win32 別名含む）をブロックします（OS サンドボックスではありません）。
 
