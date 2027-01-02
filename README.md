@@ -12,8 +12,8 @@ GitHub Public で共有できるクリーンな実行器（`t3-iris` 本体）�
 
 | 層 | 置き場所 | 役割 |
 |---|---|---|
-| **共有器（Public）** | リポジトリ本体（Git 管理） | スリムな `AGENTS.md`・Pi 拡張・汎用スキル・`templates/`・安全な補助スクリプト。拠点情報・個人情報・暗号文は一切入れない（`scripts/check_no_site_data.py`＋CI で機械検査）。 |
-| **人格・EQ（1 枚）** | `workspace/IRIS.md`（gitignored） | 拠点ごとの相棒の立ち位置・距離感・口調・EQ ルール。**人間所有の Read-Only**（Pi ツール層ガードで `write`/`edit` による直接編集をブロック）。未作成時は `templates/IRIS.md` を読み取り専用フォールバック。 |
+| **共有器（Public）** | リポジトリ本体（Git 管理） | スリムな `AGENTS.md`・Pi 拡張・汎用スキル（`.agents/skills/`。Pi と他ハーネスで共用）・`templates/`・安全な補助スクリプト。拠点情報・個人情報・暗号文は一切入れない（`scripts/check_no_site_data.py`＋CI で機械検査）。 |
+| **人格・EQ（1 枚）** | `workspace/IRIS.md`（gitignored） | 拠点ごとの相棒の立ち位置・距離感・口調・EQ ルール。**人間所有の Read-Only**（Pi ツール層ガードで `write`/`edit` による直接編集をブロック）。未作成時、Pi 拡張は `templates/IRIS.md` を読み取り専用でフォールバック。 |
 | **記憶・目標** | `workspace/memory/{USER,MEMORY}.md` | 査読済みの利用者プロフィール・関心事/目標・運用教訓。`personal_memory` で文字数上限・`§` 区切り・アトミック保存を強制。外部由来は `candidates.md` へ検疫。 |
 | **拠点専用拡張（Drop-in）** | `workspace/skills/`, `workspace/routines/`, `.pi/mcp.json` | 会社専用の M365 スキルや自宅固有の朝刊ルーチンをすべて gitignored 側へ隔離。本体を 1 行も編集せず全環境で `scripts/update_iris.py` により fast-forward 追随できる。 |
 
@@ -52,7 +52,7 @@ python3 scripts/update_iris.py
 - `--check` は、ignored なローカルファイルとの衝突だけは予測できません（実行時に `merge_blocked` で停止します）。
 - 終了コード: `0` 最新・更新成功（`--check` では適用に進める状態）、`2` 安全に停止（人の対応待ち）、`1` エラー（通信・適用の中断 `partial_update`・テンプレ展開・ヘルスチェック）。
 
-`AGENTS.md` や `.pi/` 配下に更新が入った場合（`reload_recommended`）は、セッション上で `/reload` を実行して反映します（記憶・`IRIS.md` 反映は `/personal-reload`）。
+`AGENTS.md`、`.pi/`、`.agents/` 配下に更新が入った場合（`reload_recommended`）は、セッション上で `/reload` を実行して反映します（記憶・`IRIS.md` 反映は `/personal-reload`）。
 
 ### 自宅と会社での個人状態（`workspace/`）の持ち方
 

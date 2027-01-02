@@ -116,6 +116,18 @@ class UpdateIrisTests(unittest.TestCase):
         self.assertEqual(report["checks"], {"site_data": "ok", "memory": "ok"})
         self.assertEqual(self.snapshot(), {**kept, "extra.md": b"extra\n"})
 
+    def test_shared_skill_and_pi_updates_recommend_reload(self) -> None:
+        for relative, expected in (
+            ("docs/note.md", False),
+            (".agents/skills/probe/SKILL.md", True),
+            (".pi/settings.json", True),
+        ):
+            with self.subTest(relative):
+                self.publish(relative, "{}\n")
+                rc, report = update_iris.apply_update(self.clone)
+                self.assertEqual((rc, report["status"]), (0, "updated"), msg=report)
+                self.assertEqual(report["reload_recommended"], expected)
+
     def test_cli_check_reports_update_without_touching_the_tree(self) -> None:
         self.publish("AGENTS.md", "# v2\n")
         before = self.head()
