@@ -139,8 +139,8 @@ def reject_constant(value: str) -> None:
 def load_record(text: str) -> object:
     """Parse one ledger line like JSON.parse: no NaN/Infinity, and no size limit on (unused) integers.
 
-    One deliberate difference: nesting beyond Python's recursion limit is rejected, although JSON.parse
-    takes it. Neither writer produces nested records, and rejecting leaves the ledger untouched.
+    How deeply Python's json can nest differs by version and platform; JSON.parse has no such limit.
+    Where Python gives up, the line is rejected like any broken record, leaving the ledger untouched.
     """
     try:
         return json.loads(text, parse_int=float, parse_constant=reject_constant)

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import contextlib
+import io
 import itertools
 import json
 import os
@@ -20,6 +22,7 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 import followup_cli  # noqa: E402
 import heartbeat_preflight  # noqa: E402
 import iris_state  # noqa: E402
+import memory_cli  # noqa: E402
 
 SCRIPT = str(REPO_ROOT / "scripts" / "followup_cli.py")
 CORE = REPO_ROOT / ".pi" / "extensions" / "personal-agent" / "core.mjs"
@@ -228,7 +231,7 @@ PREFIX = '{"id":"fu-000001","status":"open","due":"2026-12-12","title":"t","extr
 VALUE_ALPHABET = ("0", "1", "-", ".", "e", '"', "\\", "[", "]", "{", "}", ":", ",", " ")
 VALUE_TOKENS = (
     "NaN", "Infinity", "-Infinity", "true", "false", "null", "nul", "True", "1e400", "-1E+400", "-0", "01", "1.", ".5",
-    "+1", "0x1", "1_000", "１", "9" * 5000, "-" + "9" * 5000, "9" * 5000 + ".5", '"\\u0000"', '"\\udc00"',
+    "+1", "0x1", "1_000", "[" * 500 + "]" * 500, "１", "9" * 5000, "-" + "9" * 5000, "9" * 5000 + ".5", '"\\u0000"', '"\\udc00"',
     '"\\u+123"', '"\\u 123"', '"\\u12"', '"\\x41"', '"\\/"', '"\x01"', '"\t"', '"\u2028"', "\x0b1", "\x0c1", "\u00a01",
     "\ufeff1", "1\t", "[" * 50 + "]" * 50, '{"a":{"b":[]}}', '{"a":1,"a":2}', "[1,]", '{"a":1,}', "'a'", "/**/1",
     '1,"id":"fu-2"', '1,"title":" "', '1,"__proto__":1', '1}{"a":1',
@@ -334,13 +337,6 @@ class ExtensionCompatibilityTests(unittest.TestCase):
         # Both verdicts must occur often, or the comparison proves little.
         rejected = expected.count("rejected")
         self.assertGreater(min(rejected, len(expected) - rejected), 100)
-
-    def test_deep_nesting_is_the_one_documented_difference(self) -> None:
-        line = PREFIX + "[" * 100_000 + "]" * 100_000 + "}"
-        with tempfile.TemporaryDirectory() as tmp:
-            expected = self.parse_and_resolve(Path(tmp).resolve(), [line], [])["parsed"]
-        self.assertEqual([item["id"] for item in expected[0]], ["fu-000001"])
-        self.assertEqual(self.python_parse(line), "rejected")
 
     def test_configured_workspace_is_the_directory_the_extension_uses(self) -> None:
         values = workspace_values()
@@ -491,7 +487,6 @@ class FollowupCliTests(unittest.TestCase):
         broken = {name: text.encode("utf-8") for name, text in BROKEN_LEDGERS.items()}
         broken["not-utf-8"] = ledger(record()).encode("utf-8") + b"\xff"
         broken["deep"] = ledger("[" * 100_000).encode("utf-8")
-        broken["deep-closed"] = ledger(PREFIX + "[" * 100_000 + "]" * 100_000 + "}").encode("utf-8")
         for name, data in broken.items():
             with self.subTest(name):
                 self.ledger.write_bytes(data)
@@ -500,6 +495,33 @@ class FollowupCliTests(unittest.TestCase):
                 self.assertEqual(self.ledger.read_bytes(), data)
                 with self.assertRaises(ValueError):
                     heartbeat_preflight.preflight(self.workspace, NOW)
+
+    def test_a_parser_that_gives_up_is_a_rejection_and_changes_nothing(self) -> None:
+        # The depth at which json raises RecursionError varies by platform, so raise it directly.
+        def run(module, *args: str) -> int:
+            with contextlib.redirect_stderr(io.StringIO()) as errors:
+                code = module.main(["--workspace", str(self.workspace), *args])
+            self.assertIn("nested too deeply", errors.getvalue())
+            return code
+
+        candidates = self.workspace / "memory" / "candidates.md"
+        self.ledger.write_text(ledger(record()), encoding="utf-8")
+        before = (self.ledger.read_bytes(), candidates.read_bytes())
+        with mock.patch.object(iris_state.json, "loads", side_effect=RecursionError):
+            self.assertEqual(run(followup_cli, "list"), 1)
+            self.assertEqual(run(followup_cli, "add", "--trusted", "--due", "2026-12-12", "--title", "x"), 1)
+            with self.assertRaisesRegex(ValueError, "nested too deeply"):
+                heartbeat_preflight.preflight(self.workspace, NOW)
+        self.assertEqual((self.ledger.read_bytes(), candidates.read_bytes()), before)
+        candidates.write_text(
+            '<!-- CANDIDATES -->\n- [cand-0001] {"target":"user","source":"s","created":"2026-12-12T09:00","content":"c"}\n',
+            encoding="utf-8",
+        )
+        before = (self.ledger.read_bytes(), candidates.read_bytes())
+        with mock.patch.object(iris_state.json, "loads", side_effect=RecursionError):
+            self.assertEqual(run(memory_cli, "list"), 1)
+            self.assertEqual(run(memory_cli, "propose", "--target", "user", "--content", "x"), 1)
+        self.assertEqual((self.ledger.read_bytes(), candidates.read_bytes()), before)
 
     def test_missing_ledger_is_created_but_directories_are_not(self) -> None:
         self.ledger.unlink()
