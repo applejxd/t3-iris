@@ -177,7 +177,7 @@ def check_upstream(
             # Without the file list the workspace guard cannot run, so do not go on.
             return _stop(report, "error", stderr.strip()[:200])
     report["changed_files"] = changed
-    report["reload_recommended"] = any(name == "AGENTS.md" or name.startswith(".pi/") for name in changed)
+    report["reload_recommended"] = any(name == "AGENTS.md" or name.startswith((".pi/", ".agents/")) for name in changed)
 
     # zip() also matches a file that would replace a parent directory of the workspace.
     prefixes = _protected_prefixes(repo_root, workspace_override)

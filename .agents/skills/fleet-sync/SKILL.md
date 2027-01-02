@@ -5,7 +5,7 @@ description: 現在リンクされている全 T3 環境（Linked Environments�
 
 # Fleet Sync（全環境・プロジェクト棚卸しと詰まり点検）
 
-1. `workspace/` が未初期化なら `python scripts/bootstrap_workspace.py`（または `py -3` / `python3`）を実行する。
+1. `workspace/` が未初期化なら `python scripts/bootstrap_workspace.py`（または `py -3` / `python3`）を実行する（非 Pi ハーネスでは実行せず、`AGENTS.md` §0 のとおり初期化を案内して終える）。
 2. 次の読み取りツールを並列に呼ぶ（すべて副作用なし）：
    - `t3_environment_read()` および `t3_environment_links()`
    - 自環境と reachable な各リンク環境の `t3_project_list(environmentId=...)`
